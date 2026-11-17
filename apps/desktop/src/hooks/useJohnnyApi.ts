@@ -147,15 +147,19 @@ export function useJohnnyApi() {
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const stopGenerating = useCallback(() => {
-    if (abortControllerRef.current) {
+    const current = abortControllerRef.current;
+    if (current) {
       // Abort first so running handlers can still pass ownsController() and
       // finalize the cancelled message before we clear the ref.
-      abortControllerRef.current.abort();
+      current.abort();
       // Use a microtask flush so abort event handlers (which check ownsController)
       // run against the current ref before it is cleared.
+      // Only clear if the ref still points to the retained controller so a newer request isn't affected.
       setTimeout(() => {
-        abortControllerRef.current = null;
-        setIsProcessing(false);
+        if (abortControllerRef.current === current) {
+          abortControllerRef.current = null;
+          setIsProcessing(false);
+        }
       }, 0);
     } else {
       setIsProcessing(false);

@@ -20,6 +20,7 @@ import {
   Maximize2,
   Minus,
   Square,
+  Users,
   X
 } from 'lucide-react';
 import {
@@ -293,29 +294,31 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
 
       {/* ── Tab Bar ── */}
       <div className="tab-bar no-scrollbar">
-        {tabBtn('chat',     'Chat',      <MessageSquare size={13} />)}
-        {tabBtn('browser',  'Browser',   <Globe         size={13} />)}
-        {tabBtn('memory',   'Memory',    <Database      size={13} />)}
-        {tabBtn('screen',   'Screen',    <Eye           size={13} />)}
-        {tabBtn('reqs',     'Reqs',      <CheckSquare   size={13} />)}
-        {tabBtn('tools',    'Tools',     <Wrench        size={13} />)}
-        {tabBtn('tasks',    'Tasks',     <Terminal      size={13} />)}
-        {tabBtn('verify',   'Verify',    <CheckCircle2  size={13} />)}
-        {tabBtn('models',   'Models',    <Cpu           size={13} />)}
-        {tabBtn('telemetry','Telemetry', <Activity      size={13} />)}
-        {tabBtn('settings', 'Settings',  <SettingsIcon  size={13} />)}
+        {tabBtn('chat',       'Chat',        <MessageSquare size={13} />)}
+        {tabBtn('models',     'Multi-Agent', <Users         size={13} />)}
+        {tabBtn('browser',    'Browser',     <Globe         size={13} />)}
+        {tabBtn('memory',     'Memory',      <Database      size={13} />)}
+        {tabBtn('screen',     'Screen',      <Eye           size={13} />)}
+        {tabBtn('reqs',       'Reqs',        <CheckSquare   size={13} />)}
+        {tabBtn('tools',      'Tools',       <Wrench        size={13} />)}
+        {tabBtn('tasks',      'Tasks',       <Terminal      size={13} />)}
+        {tabBtn('verify',     'Verify',      <CheckCircle2  size={13} />)}
+        {tabBtn('telemetry',  'Telemetry',   <Activity      size={13} />)}
+        {tabBtn('settings',   'Settings',    <SettingsIcon  size={13} />)}
       </div>
 
       {/* ── Tab Content ── */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: 14, minHeight: 0 }}>
+      <div className="console-body" style={{ padding: activeTab === 'chat' ? 0 : 14 }}>
         {/* Chat */}
         {activeTab === 'chat' && (
-          <div className="chat-messages" style={{ padding: 0 }}>
+          <div className="chat-messages" style={{ padding: '14px' }}>
             {messages.length === 0 && (
               <div style={{ margin: 'auto', textAlign: 'center', paddingTop: 48 }}>
                 <div style={{ fontSize: 32, marginBottom: 8 }}>🐾</div>
-                <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--j-text)' }}>Ask Johnny anything</p>
-                <p style={{ fontSize: 11, color: 'var(--j-text-dim)', marginTop: 4 }}>Powered by Llama 70B · Vision · DeepSeek R1</p>
+                <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--j-text-primary)' }}>Ask Johnny anything</p>
+                <p style={{ fontSize: 11, color: 'var(--j-text-secondary)', marginTop: 4 }}>
+                  Multi-Agent Swarm · Nemotron Ultra · DeepSeek V4 · Mistral Large · Vision
+                </p>
               </div>
             )}
             {messages.map((msg) => (
@@ -414,42 +417,43 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
         )}
 
         {activeTab === 'telemetry' && (
-          <div className="space-y-3">
-            <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">Request Latency Breakdown</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <p className="section-heading">Request Latency Breakdown</p>
             {telemetry ? (
-              <div className="space-y-2">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {[
-                  { label: 'Model Router Latency', value: telemetry.routing_ms, total: telemetry.total_ms, color: 'indigo' },
-                  { label: 'Downstream Model Latency', value: telemetry.model_ms, total: telemetry.total_ms, color: 'purple' },
+                  { label: 'Model Router', value: telemetry.routing_ms, total: telemetry.total_ms, color: 'var(--j-purple)' },
+                  { label: 'Downstream Model', value: telemetry.model_ms, total: telemetry.total_ms, color: 'var(--j-accent)' },
                 ].map((t) => (
-                  <div key={t.label} className="glass-card p-3 rounded-xl border border-slate-800">
-                    <div className="flex justify-between text-xs mb-1.5">
-                      <span className="text-slate-400">{t.label}</span>
-                      <span className={`font-mono text-${t.color}-400 font-semibold`}>{t.value} ms</span>
+                  <div key={t.label} className="glass-card" style={{ padding: '10px 12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 8 }}>
+                      <span style={{ color: 'var(--j-text-sub)' }}>{t.label} Latency</span>
+                      <span style={{ fontFamily: 'var(--j-font-mono)', color: t.color, fontWeight: 700 }}>{t.value} ms</span>
                     </div>
-                    <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-                      <div className={`h-full bg-${t.color}-500 transition-all`} style={{ width: `${Math.min(100, (t.value / (t.total || 1)) * 100)}%` }} />
+                    <div className="progress-bar">
+                      <div className="progress-bar-fill" style={{ width: `${Math.min(100, (t.value / (t.total || 1)) * 100)}%`, background: t.color }} />
                     </div>
                   </div>
                 ))}
-                <div className="glass-card p-3 rounded-xl border border-slate-800">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-400">Total Request Latency</span>
-                    <span className="font-mono text-emerald-400 font-bold">{telemetry.total_ms} ms</span>
-                  </div>
+                <div className="glass-card" style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
+                  <span style={{ color: 'var(--j-text-sub)' }}>Total Request Latency</span>
+                  <span style={{ fontFamily: 'var(--j-font-mono)', color: 'var(--j-green)', fontWeight: 700 }}>{telemetry.total_ms} ms</span>
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-slate-400">No telemetry yet. Send a message to inspect timing metrics.</p>
+              <div style={{ textAlign: 'center', paddingTop: 32 }}>
+                <p style={{ fontSize: 11, color: 'var(--j-text-dim)' }}>No telemetry yet.</p>
+                <p style={{ fontSize: 10, color: 'var(--j-text-faint)', marginTop: 4 }}>Send a message to inspect timing metrics.</p>
+              </div>
             )}
           </div>
         )}
 
         {activeTab === 'settings' && (
-          <div className="space-y-4">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">Desktop Pet Character</h3>
-              <div className="grid grid-cols-2 gap-2">
+              <p className="section-heading">Desktop Pet Character</p>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {[
                   { id: 'spongebob', name: 'SpongeBob', role: 'Playful & High Energy' },
                   { id: 'deadpool',  name: 'Deadpool',  role: 'Snarky Code Partner' },
@@ -460,59 +464,62 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
                     key={c.id}
                     type="button"
                     onClick={() => onSelectCharacter?.(c.id)}
-                    className={`flex items-center gap-2 p-2 rounded-xl text-left transition-all ${
-                      character === c.id
-                        ? 'bg-indigo-600/30 border border-indigo-500/70 shadow-lg shadow-indigo-500/20'
-                        : 'bg-slate-900/60 border border-slate-800 hover:border-slate-700'
-                    }`}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 8, padding: 8,
+                      borderRadius: 'var(--j-r-md)', textAlign: 'left', cursor: 'pointer',
+                      background: character === c.id ? 'var(--j-accent-soft)' : 'var(--j-bg-elevated)',
+                      border: `1px solid ${character === c.id ? 'var(--j-accent)' : 'var(--j-border)'}`,
+                      boxShadow: character === c.id ? 'var(--j-shadow-glow)' : 'none',
+                      transition: 'all var(--j-dur-base) var(--j-ease)',
+                    }}
                   >
-                    <img
-                      src={`/assets/${c.id}/walk1.png`}
-                      alt={c.name}
-                      className="w-10 h-10 object-contain"
-                    />
+                    <img src={`/assets/${c.id}/walk1.png`} alt={c.name} style={{ width: 36, height: 36, objectFit: 'contain' }} />
                     <div>
-                      <div className="text-xs font-bold text-slate-100">{c.name}</div>
-                      <div className="text-[10px] text-slate-400">{c.role}</div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--j-text)' }}>{c.name}</div>
+                      <div style={{ fontSize: 10, color: 'var(--j-text-dim)', marginTop: 2 }}>{c.role}</div>
                     </div>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="glass-card flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-800">
+            <div className="glass-card" style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <div>
-                <h3 className="text-[11px] font-bold text-slate-200">Skill wheel sounds</h3>
-                <p className="text-[10px] text-slate-400 mt-1">Soft cues for opening, selecting, and hovering over wheel actions.</p>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--j-text)' }}>Skill wheel sounds</div>
+                <div style={{ fontSize: 10, color: 'var(--j-text-dim)', marginTop: 2 }}>Soft cues for opening, selecting, and hovering over wheel actions.</div>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={wheelSoundsEnabled}
-                onClick={() => {
-                  const next = !wheelSoundsEnabled;
-                  setWheelSoundsEnabled(next);
-                  setWheelSoundEnabled(next);
+                onClick={() => { const next = !wheelSoundsEnabled; setWheelSoundsEnabled(next); setWheelSoundEnabled(next); }}
+                style={{
+                  flexShrink: 0, borderRadius: 'var(--j-r-full)', padding: '4px 12px',
+                  fontSize: 10, fontWeight: 700, cursor: 'pointer',
+                  background: wheelSoundsEnabled ? 'var(--j-accent-soft)' : 'var(--j-bg-elevated)',
+                  border: `1px solid ${wheelSoundsEnabled ? 'var(--j-accent)' : 'var(--j-border)'}`,
+                  color: wheelSoundsEnabled ? 'var(--j-accent)' : 'var(--j-text-dim)',
+                  transition: 'all var(--j-dur-fast)',
                 }}
-                className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-semibold border transition-colors ${wheelSoundsEnabled ? 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}
               >
                 {wheelSoundsEnabled ? 'On' : 'Off'}
               </button>
             </div>
 
             <div>
-              <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">System Diagnostics</h3>
-              <div className="glass-card p-3 rounded-xl border border-slate-800 space-y-2 text-xs">
+              <p className="section-heading">System Diagnostics</p>
+              <div className="glass-card" style={{ padding: '10px 12px' }}>
                 {[
-                  { label: 'Backend Endpoint',     value: 'http://127.0.0.1:8000',   cls: 'font-mono text-indigo-400' },
-                  { label: 'Desktop Framework',    value: 'Tauri 2 (Rust / Linux)',  cls: 'font-mono text-slate-300' },
-                  { label: 'Security Sandbox',     value: 'Level 0 Safe Read',        cls: 'text-emerald-400 font-semibold' },
-                  { label: 'Physics Engine',       value: '60 FPS Shimeji Physics',  cls: 'text-sky-400 font-mono' },
-                  { label: 'Agent Release Version',value: 'V1.1.0 (Production)',      cls: 'text-amber-400 font-bold' },
-                ].map((s) => (
-                  <div key={s.label} className="flex justify-between items-center">
-                    <span className="text-slate-300">{s.label}</span>
-                    <span className={s.cls}>{s.value}</span>
+                  { label: 'Backend Endpoint',      value: 'http://127.0.0.1:8000',   color: 'var(--j-accent)' },
+                  { label: 'Desktop Framework',     value: 'Tauri 2 (Rust / Linux)',  color: 'var(--j-text-sub)' },
+                  { label: 'Security Sandbox',      value: 'Level 0 Safe Read',        color: 'var(--j-green)' },
+                  { label: 'Physics Engine',        value: '60 FPS Shimeji Physics',  color: 'var(--j-cyan)' },
+                  { label: 'Multi-Agent System',    value: '5 Models Active',          color: 'var(--j-purple)' },
+                  { label: 'Agent Release Version', value: 'V1.9.0 (Production)',      color: 'var(--j-amber)' },
+                ].map((s, i) => (
+                  <div key={s.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, padding: '6px 0', borderTop: i > 0 ? '1px solid var(--j-border)' : 'none' }}>
+                    <span style={{ color: 'var(--j-text-sub)' }}>{s.label}</span>
+                    <span style={{ fontFamily: 'var(--j-font-mono)', color: s.color, fontWeight: 600 }}>{s.value}</span>
                   </div>
                 ))}
               </div>

@@ -1,0 +1,36 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Juno">
+<g id="State=juno_thinking">
+<g id="Orb">
+<g clip-path="url(#clip0_0_1)">
+<g id="Matte black body" filter="url(#filter0_i_0_1)">
+<circle cx="60" cy="54" r="50" fill="#17171A"/>
+</g>
+<circle id="Status dot" cx="60" cy="18" r="4" fill="#0A84FF"/>
+<ellipse id="Left eye" cx="42" cy="56" rx="14" ry="18" fill="white"/>
+<circle id="Left pupil" cx="42" cy="45" r="5" fill="black"/>
+<ellipse id="Right eye" cx="78" cy="56" rx="14" ry="18" fill="white"/>
+<circle id="Right pupil" cx="78" cy="45" r="5" fill="black"/>
+<g id="Raised eyebrows">
+<path id="Vector" d="M30 31C38 26.3333 46 26.3333 54 31M66 31C74 26.3333 82 26.3333 90 31" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<filter id="filter0_i_0_1" x="10" y="4" width="100" height="102" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="2"/>
+<feGaussianBlur stdDeviation="2"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_0_1"/>
+</filter>
+<clipPath id="clip0_0_1">
+<rect x="10" y="4" width="100" height="100" rx="50" fill="white"/>
+</clipPath>
+</defs>
+</svg>

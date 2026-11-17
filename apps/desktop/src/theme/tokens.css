@@ -72,10 +72,17 @@
   --j-r-xl:    24px;
   --j-r-full:  9999px;
 
+  /* ─── Gradients & Visual Polish ────────────────────────────────── */
+  --j-gradient-accent:  linear-gradient(135deg, #3E7BFA 0%, #1E50C2 100%);
+  --j-gradient-surface: linear-gradient(180deg, rgba(20, 25, 35, 0.95) 0%, rgba(11, 15, 23, 0.98) 100%);
+  --j-gradient-hover:   linear-gradient(180deg, rgba(46, 55, 71, 0.35) 0%, rgba(34, 41, 55, 0.20) 100%);
+  --j-panel-highlight:  inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+
   /* ─── Shadows ─────────────────────────────────────────────────── */
-  --j-shadow-sm:   0 2px 8px  hsla(230, 30%, 0%, 0.35);
-  --j-shadow-md:   0 6px 20px hsla(230, 30%, 0%, 0.45);
-  --j-shadow-lg:   0 12px 40px hsla(230, 30%, 0%, 0.55);
+  --j-shadow-sm:   0 2px 8px  rgba(0, 0, 0, 0.40);
+  --j-shadow-md:   0 6px 20px rgba(0, 0, 0, 0.55);
+  --j-shadow-lg:   0 20px 50px rgba(0, 0, 0, 0.75);
+  --j-shadow-premium: 0 24px 64px -12px rgba(0, 0, 0, 0.80), 0 0 0 1px #222937, 0 0 48px rgba(62, 123, 250, 0.08);
   --j-shadow-glow: 0 0 24px var(--j-accent-glow);
 
   /* ─── Animation ───────────────────────────────────────────────── */

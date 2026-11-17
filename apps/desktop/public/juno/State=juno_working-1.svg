@@ -1,0 +1,28 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_0_1)">
+<g filter="url(#filter0_i_0_1)">
+<circle cx="60" cy="60" r="50" fill="#17171A"/>
+</g>
+<circle cx="60" cy="24" r="4" fill="#30D158"/>
+<ellipse cx="42" cy="64.5" rx="14" ry="15.5" fill="white"/>
+<circle cx="42" cy="63" r="5" fill="black"/>
+<ellipse cx="78" cy="64.5" rx="14" ry="15.5" fill="white"/>
+<circle cx="78" cy="63" r="5" fill="black"/>
+<path d="M20 50H24M16 59H23M19 68H24M96 50H100M97 59H104M96 68H101" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+<defs>
+<filter id="filter0_i_0_1" x="10" y="10" width="100" height="102" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="2"/>
+<feGaussianBlur stdDeviation="2"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_0_1"/>
+</filter>
+<clipPath id="clip0_0_1">
+<rect x="10" y="10" width="100" height="100" rx="50" fill="white"/>
+</clipPath>
+</defs>
+</svg>

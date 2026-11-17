@@ -455,16 +455,23 @@ export const MultiAgentPanel: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gap: 6, padding: 8, borderRadius: 9, background: 'rgba(15,23,42,0.72)', border: '1px solid rgba(148,163,184,0.16)' }}>
-        <div style={{ fontSize: 10, fontWeight: 700, color: '#c4b5fd' }}>Ask the agents to discuss</div>
+      <div style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 'var(--j-r-md)', background: 'var(--j-surface-elevated)', border: '1px solid var(--j-border-divider)', boxShadow: '0 4px 16px rgba(0,0,0,0.35)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--j-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>🧠</span> Multi-Agent Swarm Deliberation
+          </div>
+          <span style={{ fontSize: 9, color: 'var(--j-text-secondary)', background: 'var(--j-canvas-primary)', padding: '2px 8px', borderRadius: 999, border: '1px solid var(--j-border-divider)' }}>
+            3 Active LLMs
+          </span>
+        </div>
         <textarea value={agentPrompt} onChange={(e) => setAgentPrompt(e.target.value)} maxLength={8000}
-          placeholder="Ask a question for a multi-model discussion…" rows={2}
-          style={{ width: '100%', resize: 'vertical', borderRadius: 7, padding: 7, background: 'rgba(2,6,23,0.8)', color: '#e2e8f0', border: '1px solid rgba(148,163,184,0.2)', fontSize: 11 }} />
+          placeholder="Ask a question or enter a task for the multi-agent swarm to debate, plan, and verify…" rows={2}
+          style={{ width: '100%', resize: 'vertical', borderRadius: 'var(--j-r-sm)', padding: '8px 10px', background: 'var(--j-canvas-primary)', color: 'var(--j-text-primary)', border: '1px solid var(--j-border-divider)', fontSize: 11, outline: 'none' }} />
         <button onClick={askAgents} disabled={askingAgents || !agentPrompt.trim()}
-          style={{ justifySelf: 'end', padding: '4px 10px', borderRadius: 6, border: '1px solid #6366f1', background: askingAgents ? '#312e81' : '#4338ca', color: 'white', fontSize: 10, fontWeight: 700, cursor: askingAgents ? 'wait' : 'pointer', opacity: !agentPrompt.trim() ? 0.5 : 1 }}>
-          {askingAgents ? 'Agents discussing…' : 'Start discussion'}
+          style={{ justifySelf: 'end', padding: '5px 14px', borderRadius: 'var(--j-r-sm)', border: 'none', background: askingAgents ? 'var(--j-muted-element)' : 'var(--j-gradient-accent)', color: '#FFFFFF', fontSize: 10, fontWeight: 700, cursor: askingAgents ? 'wait' : 'pointer', opacity: !agentPrompt.trim() ? 0.5 : 1, boxShadow: '0 2px 10px rgba(62,123,250,0.35)' }}>
+          {askingAgents ? 'Swarm debating & planning…' : 'Start Swarm Deliberation'}
         </button>
-        {agentReport && <pre style={{ margin: 0, maxHeight: 130, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'inherit', fontSize: 10, lineHeight: 1.45, color: '#cbd5e1' }}>{agentReport}</pre>}
+        {agentReport && <pre style={{ margin: 0, maxHeight: 150, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'var(--j-font-mono)', fontSize: 10.5, lineHeight: 1.5, color: 'var(--j-text-primary)', background: 'var(--j-canvas-primary)', padding: 10, borderRadius: 'var(--j-r-sm)', border: '1px solid var(--j-border-divider)' }}>{agentReport}</pre>}
       </div>
 
       {/* ── Filter Chips ── */}

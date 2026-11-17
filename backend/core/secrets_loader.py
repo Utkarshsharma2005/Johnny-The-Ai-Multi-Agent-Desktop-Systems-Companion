@@ -26,18 +26,28 @@ def credentials_dir() -> Path:
     override = os.getenv("JOHNNY_HOME")
     if override:
         return Path(override) / "credentials"
-    # Check current directory
-    local = Path.cwd() / ".johnny" / "credentials"
-    if local.exists():
-        return local
-    # Check backend/.johnny/credentials
+
     backend_local = Path(__file__).resolve().parent.parent / ".johnny" / "credentials"
-    if backend_local.exists():
-        return backend_local
-    # Check repo root .johnny/credentials
+    local = Path.cwd() / ".johnny" / "credentials"
     root_local = Path(__file__).resolve().parent.parent.parent / ".johnny" / "credentials"
-    if root_local.exists():
-        return root_local
+
+    candidates = (backend_local, local, root_local)
+
+    # 1. Prioritize candidate directory containing api_keys.env
+    for candidate in candidates:
+        if candidate.exists() and (candidate / "api_keys.env").exists():
+            return candidate
+
+    # 2. Next check candidate directory containing any .env files
+    for candidate in candidates:
+        if candidate.exists() and any(candidate.glob("*.env")):
+            return candidate
+
+    # 3. Next check any candidate directory that exists
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+
     return local
 
 
@@ -45,13 +55,15 @@ def credentials_file() -> Path:
     override = os.getenv("JOHNNY_HOME")
     if override:
         return Path(override) / "credentials" / "api_keys.env"
-    # First check if backend/.johnny/credentials/api_keys.env exists
+
     backend_cred = Path(__file__).resolve().parent.parent / ".johnny" / "credentials" / "api_keys.env"
-    if backend_cred.exists():
-        return backend_cred
+    local_cred = Path.cwd() / ".johnny" / "credentials" / "api_keys.env"
     root_cred = Path(__file__).resolve().parent.parent.parent / ".johnny" / "credentials" / "api_keys.env"
-    if root_cred.exists():
-        return root_cred
+
+    for cand_file in (backend_cred, local_cred, root_cred):
+        if cand_file.exists():
+            return cand_file
+
     return credentials_dir() / "api_keys.env"
 
 
@@ -112,18 +124,32 @@ def load_secrets() -> int:
     explicitly exported in the real environment. Returns count of keys loaded.
     Called before Settings() is constructed and never logs values.
     """
-    cred_file = credentials_file()
-    if not cred_file.exists():
+    cdir = credentials_dir()
+    if not cdir.exists():
         return 0
 
-    _enforce_owner_only_permissions(cred_file)
-
     loaded = 0
-    for key, value in _parse_env_file(cred_file.read_text(encoding="utf-8")).items():
-        if key in os.environ and os.environ[key].strip():
-            continue  # real env wins
-        os.environ[key] = value
-        loaded += 1
+    # First load api_keys.env if present
+    cred_file = cdir / "api_keys.env"
+    if cred_file.exists():
+        _enforce_owner_only_permissions(cred_file)
+        for key, value in _parse_env_file(cred_file.read_text(encoding="utf-8")).items():
+            if key in os.environ and os.environ[key].strip():
+                continue  # real env wins
+            os.environ[key] = value
+            loaded += 1
+
+    # Also load any additional endpoint/model config files in credentials directory
+    for extra_env in sorted(cdir.glob("api_endpoint*.env")):
+        try:
+            for key, value in _parse_env_file(extra_env.read_text(encoding="utf-8", errors="ignore")).items():
+                if key in os.environ and os.environ[key].strip():
+                    continue
+                os.environ[key] = value
+                loaded += 1
+        except Exception:
+            pass
+
     return loaded
 
 

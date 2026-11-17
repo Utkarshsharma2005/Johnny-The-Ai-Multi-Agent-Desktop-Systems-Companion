@@ -364,23 +364,33 @@ class AutonomousTaskEngine:
         import re
         goal_lower = goal.lower().strip()
 
-        # Extract full URL — strip surrounding prose delimiters like `(`, `)`, `"`, `'`, `.` from the match
-        url_match = re.search(r'https?://[^\s\'"<>()\[\]]+', goal)
-        host_match = None
+        # Extract full URL — preserve balanced parentheses (e.g. Wikipedia titles)
+        # while stripping outer prose delimiters like surrounding parens, quotes, and punctuation
+        url_match = re.search(r'https?://[^\s\'"<>\[\]]+', goal)
+        target_url = None
         if url_match:
-            target_url = url_match.group(0).rstrip(".,;:!?)")
+            raw_url = url_match.group(0).rstrip(".,;:!?")
+            # If trailing closing parens are unbalanced compared to opening parens
+            # (e.g. goal is "Open (https://example.com/docs)."), strip the trailing prose paren
+            while raw_url.endswith(")") and raw_url.count(")") > raw_url.count("("):
+                raw_url = raw_url[:-1].rstrip(".,;:!?")
+            target_url = raw_url
         else:
             # Bare-domain normalization (e.g. docs.python.org → https://docs.python.org),
-            # also strip trailing punctuation
-            host_match = re.search(r'\b(?:[a-zA-Z0-9-]+\.)+(?:org|com|net|io|dev|edu|gov|co|ai)\b[^\s\'"()]*', goal)
-            target_url = f"https://{host_match.group(0).rstrip('.,;:!?)')}" if host_match else None
+            # also strip trailing punctuation while handling balanced parens
+            host_match = re.search(r'\b(?:[a-zA-Z0-9-]+\.)+(?:org|com|net|io|dev|edu|gov|co|ai)\b[^\s\'"<>]*', goal)
+            if host_match:
+                raw_host = host_match.group(0).rstrip(".,;:!?")
+                while raw_host.endswith(")") and raw_host.count(")") > raw_host.count("("):
+                    raw_host = raw_host[:-1].rstrip(".,;:!?")
+                target_url = f"https://{raw_host}"
 
         # Build a URL-scrubbed version of goal_lower for keyword matching so that words
         # inside URLs (e.g. "git" in "github.com", "docker" in "hub.docker.com") don't
         # trigger operation-specific steps unintentionally.
+        # Scrub all full URLs AND all bare domains from scrubbed_lower
         scrubbed_lower = re.sub(r'https?://\S+', '', goal_lower)
-        if host_match:
-            scrubbed_lower = re.sub(re.escape(host_match.group(0).lower()), '', scrubbed_lower)
+        scrubbed_lower = re.sub(r'\b(?:[a-zA-Z0-9-]+\.)+(?:org|com|net|io|dev|edu|gov|co|ai)\b[^\s\'"<>]*', '', scrubbed_lower)
         scrubbed_lower = scrubbed_lower.strip()
 
         # ── 1. Version Control & Git Operations (high precedence over general 'check') ──

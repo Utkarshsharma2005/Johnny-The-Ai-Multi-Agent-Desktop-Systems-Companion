@@ -5,6 +5,7 @@ from typing import List, Dict, Any, Optional, Deque
 from backend.models.base import ModelProvider
 from backend.models.router import router_instance
 from backend.core.config import settings
+from backend.core.agent_bus import agent_bus, AgentEvent, EventType
 from backend.core.evidence_merger import (
     EvidenceMerger, ModelOpinion, MergedEvidenceReport, calibrate_confidence
 )
@@ -55,17 +56,27 @@ class MultimodelOrchestrator:
         Dispatches prompt concurrently across selected model ensemble using asyncio.gather.
         """
         target_models = models or [
-            settings.LLAMA_MODEL_ID,
+            settings.NEMOTRON_MODEL_ID,
             settings.DEEPSEEK_MODEL_ID,
-            settings.NEMOTRON_MODEL_ID
+            settings.MISTRAL_MODEL_ID
         ]
 
         async def query_model(model_id: str) -> ModelOpinion:
             start = time.perf_counter()
+            short_name = model_id.split("/")[-1]
+            agent_bus.publish_thought(
+                agent=short_name,
+                content=f"Deliberating on: {query[:120]}...",
+            )
             try:
                 raw_res = await self.provider.generate(query, model_id=model_id, history=history)
                 elapsed = (time.perf_counter() - start) * 1000.0
                 assertions = EvidenceMerger.parse_assertions(raw_res)
+                agent_bus.publish_thought(
+                    agent=short_name,
+                    content=raw_res[:600],
+                    metadata={"latency_ms": round(elapsed, 1), "assertions": len(assertions)}
+                )
                 return ModelOpinion(
                     model_id=model_id,
                     raw_output=raw_res,
@@ -75,6 +86,12 @@ class MultimodelOrchestrator:
                 )
             except Exception as e:
                 elapsed = (time.perf_counter() - start) * 1000.0
+                agent_bus.publish(AgentEvent(
+                    type=EventType.AGENT_RESULT,
+                    agent=short_name,
+                    content=f"Model failed: {str(e)}",
+                    severity="warn"
+                ))
                 return ModelOpinion(
                     model_id=model_id,
                     raw_output=f"[FAILED] {str(e)}",
@@ -84,7 +101,27 @@ class MultimodelOrchestrator:
                 )
 
         opinions = await asyncio.gather(*[query_model(m) for m in target_models])
-        return EvidenceMerger.merge_opinions(query, "ensemble", list(opinions))
+        report = EvidenceMerger.merge_opinions(query, "ensemble", list(opinions))
+
+        # Broadcast multi-agent consensus or debate to the live bus
+        if len(opinions) >= 2:
+            agent_a = opinions[0].model_id.split("/")[-1]
+            agent_b = opinions[1].model_id.split("/")[-1]
+            if report.consensus_ratio < 0.9:
+                agent_bus.publish_debate(
+                    agent=agent_a,
+                    target=agent_b,
+                    content=f"Divergence detected (consensus: {int(report.consensus_ratio * 100)}%). Synthesizing evidence across assertions.",
+                    severity="warn"
+                )
+            else:
+                agent_bus.publish_decision(
+                    agent="orchestrator",
+                    content=f"Consensus reached ({int(report.consensus_ratio * 100)}%) across models {', '.join(m.split('/')[-1] for m in target_models)}.",
+                    metadata={"consensus_ratio": report.consensus_ratio}
+                )
+
+        return report
 
     async def _deliberate_cascade(
         self,

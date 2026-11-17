@@ -63,7 +63,7 @@ const MAIN_SECTORS: SectorDef[] = [
 
 const MORE_SECTORS: SectorDef[] = [
   { id: 'requirements', label: 'Requirements', icon: <ClipboardCheck size={16} />, accent: '#38bdf8' },
-  { id: 'orchestration',label: 'Models',       icon: <Cpu size={16} />,             accent: '#a855f7' },
+  { id: 'orchestration',label: 'Multi-Agent',  icon: <Users size={16} />,          accent: '#3E7BFA' },
   { id: 'telemetry',    label: 'Telemetry',    icon: <Activity size={16} />,        accent: '#06b6d4' },
   { id: 'settings',     label: 'Settings',     icon: <Settings size={16} />,        accent: '#94a3b8' },
   { id: 'characters',   label: 'Characters',   icon: <Sparkles size={16} />,        accent: '#ec4899' },
@@ -455,8 +455,8 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
               }}
             >
               {[
-                { label: 'Chat', icon: <MessageSquare size={10} />, action: () => onAction('chat'), color: '#818cf8' },
-                { label: 'Models', icon: <Users size={10} />, action: () => onAction('orchestration'), color: '#c084fc' },
+                { label: 'Chat', icon: <MessageSquare size={10} />, action: () => onAction('chat'), color: '#3E7BFA' },
+                { label: 'Agents', icon: <Users size={10} />, action: () => onAction('orchestration'), color: '#818cf8' },
                 { label: 'Stop', icon: <OctagonAlert size={10} />, action: handleTerminate, color: '#f87171', disabled: terminating },
                 { label: 'Character', icon: <Sparkles size={10} />, action: () => setViewMode('characters'), color: '#f472b6' },
               ].map((quick) => (

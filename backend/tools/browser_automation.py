@@ -172,10 +172,10 @@ class BrowserAutomationController:
                 ]
                 proc = subprocess.run(
                     cmd,
-                    capture_output=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
                     text=False,
                     timeout=14,
-                    stderr=subprocess.DEVNULL,  # stderr is unbounded; discard it
                 )
                 raw_bytes = proc.stdout[:self.MAX_RESPONSE_BYTES] if proc.stdout else b""
                 if proc.returncode == 0 and raw_bytes:
@@ -220,18 +220,22 @@ class BrowserAutomationController:
                         try:
                             with Image.open(target_shot) as im:
                                 w, h = im.size
+                                img_w, img_h = w, h
                                 if w > 1024:
                                     ratio = 1024.0 / w
                                     new_h = max(1, int(h * ratio))
-                                    im = im.resize((1024, new_h), Image.Resampling.LANCZOS)
-                                    img_w, img_h = 1024, new_h
+                                    im_to_save = im.resize((1024, new_h), Image.Resampling.LANCZOS)
+                                    target_w, target_h = 1024, new_h
                                 else:
-                                    img_w, img_h = w, h
+                                    im_to_save = im
+                                    target_w, target_h = w, h
                                 buf = io.BytesIO()
-                                im.save(buf, format="JPEG", quality=82)
+                                im_to_save.save(buf, format="JPEG", quality=82)
                                 b64_data = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                                # Only publish resized dimensions after JPEG encoding succeeds
+                                img_w, img_h = target_w, target_h
                         except Exception:
-                            # Fallback to direct raw read (dimensions stay at defaults)
+                            # Fallback to direct raw read (source PNG dimensions preserved)
                             try:
                                 with open(target_shot, "rb") as f:
                                     b64_data = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
@@ -289,8 +293,9 @@ class BrowserAutomationController:
                         chunks.append(chunk)
                     raw_bytes_http = b"".join(chunks)
                     status_code = res.status_code
+                    resp_encoding = res.encoding or "utf-8"
 
-            raw_text = raw_bytes_http.decode("utf-8", errors="replace")
+            raw_text = raw_bytes_http.decode(resp_encoding, errors="replace")
             title_match = re.search(r"<title>(.*?)</title>", raw_text, re.IGNORECASE | re.DOTALL)
             title = title_match.group(1).strip() if title_match else clean_url
             clean_body = re.sub(r"<[^>]+>", " ", raw_text)

@@ -1,0 +1,38 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Juno">
+<g id="State=juno_dizzy" clip-path="url(#clip0_0_1)">
+<g id="Orb">
+<g clip-path="url(#clip1_0_1)">
+<g id="Matte black body" filter="url(#filter0_i_0_1)">
+<circle cx="60" cy="60" r="50" fill="#17171A"/>
+</g>
+<circle id="Status dot" cx="80.6487" cy="30.5105" r="4" fill="#FF453A"/>
+<g id="Dizzy eyes">
+<path id="Vector" d="M41.9803 35.1748L44.6817 50.4948M44.6817 50.4948L47.383 65.8148M44.6817 50.4948L60.0017 47.7934M44.6817 50.4948L29.3617 53.1961" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_2" d="M72.2049 72.2083C63.0293 73.1081 61.8839 62.5399 70.5683 58.8545C81.2189 54.1045 92.2766 67.951 86.2129 78.3544C77.8548 92.0345 56.72 82.1188 60.4087 66.3901" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_3" d="M59.4315 24.1995L58.8085 27.1814L60.4138 29.7704L57.4319 29.1474L54.8429 30.7527L55.4659 27.7708L53.8606 25.1818L56.8425 25.8048L59.4315 24.1995Z" fill="#B7F542"/>
+<path id="Vector_4" d="M64.0099 90.8856L63.3869 93.8675L64.9922 96.4565L62.0103 95.8335L59.4213 97.4388L60.0444 94.4569L58.439 91.8679L61.4209 92.4909L64.0099 90.8856Z" fill="#FF9F0A"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<filter id="filter0_i_0_1" x="9.99573" y="9.99571" width="100.009" height="102.009" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="2"/>
+<feGaussianBlur stdDeviation="2"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_0_1"/>
+</filter>
+<clipPath id="clip0_0_1">
+<rect width="120" height="120" fill="white"/>
+</clipPath>
+<clipPath id="clip1_0_1">
+<rect x="47.7212" y="-9.63642" width="100" height="100" rx="50" transform="rotate(35 47.7212 -9.63642)" fill="white"/>
+</clipPath>
+</defs>
+</svg>

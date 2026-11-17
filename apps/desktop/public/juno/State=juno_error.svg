@@ -1,0 +1,36 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Juno">
+<g id="State=juno_error">
+<g id="Orb">
+<g clip-path="url(#clip0_0_1)">
+<g id="Matte black body" filter="url(#filter0_i_0_1)">
+<circle cx="60" cy="60" r="50" fill="#17171A"/>
+</g>
+<circle id="Status dot" cx="63.763" cy="24.1972" r="4" fill="#FF453A"/>
+<ellipse id="Left eye" cx="41.2624" cy="66.0747" rx="14" ry="10" transform="rotate(6 41.2624 66.0747)" fill="white"/>
+<circle id="Left pupil" cx="40.9488" cy="69.0582" r="5" fill="black"/>
+<ellipse id="Right eye" cx="77.0652" cy="69.8377" rx="14" ry="10" transform="rotate(6 77.0652 69.8377)" fill="white"/>
+<circle id="Right pupil" cx="76.7516" cy="72.8213" r="5" fill="black"/>
+<g id="Heavy eyelids">
+<path id="Vector" d="M28.4889 53.6715L54.0329 59.3728M63.9781 60.4181L90.1493 60.1523" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#17171A"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<filter id="filter0_i_0_1" x="9.99596" y="9.99595" width="100.008" height="102.008" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="2"/>
+<feGaussianBlur stdDeviation="2"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_0_1"/>
+</filter>
+<clipPath id="clip0_0_1">
+<rect x="15.5003" y="5.04748" width="100" height="100" rx="50" transform="rotate(6 15.5003 5.04748)" fill="white"/>
+</clipPath>
+</defs>
+</svg>
