@@ -33,9 +33,9 @@ def credentials_dir() -> Path:
 
     candidates = (backend_local, local, root_local)
 
-    # 1. Prioritize candidate directory containing api_keys.env
+    # 1. Prioritize candidate directory containing vault.enc or api_keys.env
     for candidate in candidates:
-        if candidate.exists() and (candidate / "api_keys.env").exists():
+        if candidate.exists() and ((candidate / "vault.enc").exists() or (candidate / "api_keys.env").exists()):
             return candidate
 
     # 2. Next check candidate directory containing any .env files
@@ -129,6 +129,16 @@ def load_secrets() -> int:
         return 0
 
     loaded = 0
+    # 0. Load encrypted vault.enc first (PBKDF2-HMAC-SHA256 + Encrypt-then-MAC)
+    from backend.core.credential_vault import decrypt_vault_payload
+    vault_data = decrypt_vault_payload(cdir)
+    if vault_data:
+        for key, value in vault_data.items():
+            if key in os.environ and os.environ[key].strip():
+                continue
+            os.environ[key] = value
+            loaded += 1
+
     # First load api_keys.env if present
     cred_file = cdir / "api_keys.env"
     if cred_file.exists():
@@ -175,9 +185,57 @@ def mask_status() -> dict:
     return status
 
 
+def store_encrypted_keys(values: dict) -> Path:
+    """
+    Encrypt and store API keys & provider config into `.johnny/credentials/vault.enc`
+    (PBKDF2-HMAC-SHA256 + CTR + HMAC-SHA256, mode 0600).
+    """
+    from backend.core.credential_vault import encrypt_vault_payload, decrypt_vault_payload
+
+    allowed = {
+        "NIM_API_KEY", "OPENROUTER_API_KEY", "JOHNNY_API_TOKEN",
+        "DEEPSEEK_R1_API_KEY", "NIM_BASE_URL", "PROVIDER_NAME", "MODEL_PROVIDER"
+    }
+    for k in values:
+        if k not in allowed:
+            raise ValueError(f"Unsupported key '{k}'.")
+        if not str(values[k]).strip():
+            raise ValueError(f"Empty value for '{k}'.")
+
+    cdir = credentials_dir()
+    existing = decrypt_vault_payload(cdir) or {}
+    for k, v in values.items():
+        clean_v = str(v).strip()
+        if k.endswith("_KEY") and clean_v.startswith("Bearer "):
+            clean_v = clean_v[7:].strip()
+        existing[k] = clean_v
+        os.environ[k] = clean_v
+
+    return encrypt_vault_payload(existing, cdir)
+
+
+def clear_vault() -> None:
+    """Remove stored encrypted vault and plaintext credential files."""
+    cdir = credentials_dir()
+    for fname in ("vault.enc", "vault.salt", "api_keys.env"):
+        p = cdir / fname
+        if p.exists():
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    for key in ("NIM_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_R1_API_KEY", "PROVIDER_NAME"):
+        os.environ.pop(key, None)
+
+
 def nim_api_key_configured() -> bool:
     """True when a real (non-placeholder) NIM key is available."""
     val = os.environ.get("NIM_API_KEY", "").strip()
+    if not val:
+        from backend.core.credential_vault import decrypt_vault_payload
+        vault_data = decrypt_vault_payload(credentials_dir())
+        if vault_data:
+            val = vault_data.get("NIM_API_KEY", "").strip()
     if not val and credentials_file().exists():
         val = _parse_env_file(credentials_file().read_text(encoding="utf-8")).get("NIM_API_KEY", "")
     return bool(val) and not val.startswith("paste-") and val != "nvapi-placeholder"

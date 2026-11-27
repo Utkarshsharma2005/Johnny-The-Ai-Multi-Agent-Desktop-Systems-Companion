@@ -12,17 +12,30 @@
  * When opened, the pet receives a "step-away" hint via the Director.
  */
 
-import React, { useState, useCallback, useMemo } from 'react';
-import { PetLayer }       from './components/PetLayer';
-import { ChatConsole }    from './components/ChatConsole';
-import { PermissionModal } from './components/PermissionModal';
-import { useJohnnyApi }   from './hooks/useJohnnyApi';
-import type { AgentState } from './engine/Director';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { PetLayer }         from './components/PetLayer';
+import { ChatConsole }      from './components/ChatConsole';
+import { PermissionModal }  from './components/PermissionModal';
+import { ApiKeySetupModal } from './components/ApiKeySetupModal';
+import { useJohnnyApi }     from './hooks/useJohnnyApi';
+import type { AgentState }  from './engine/Director';
 
 export function App() {
   const [isConsoleOpen, setIsConsoleOpen] = useState(false);
   const [activeTab, setActiveTab]         = useState<string>('chat');
   const [character, setCharacter]         = useState<string>(() => localStorage.getItem('johnny_character') || 'spongebob');
+  const [showApiSetup, setShowApiSetup]   = useState(false);
+
+  useEffect(() => {
+    fetch('http://127.0.0.1:8000/api/v1/credentials/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.needs_setup) {
+          setShowApiSetup(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSelectCharacter = useCallback((char: string) => {
     setCharacter(char);
@@ -147,6 +160,7 @@ export function App() {
           onSendMessage={api.sendMessage}
           isProcessing={api.isProcessing}
           telemetry={api.latestTelemetry}
+          todayTokens={api.todayTokens}
           screenState={api.screenState}
           fetchScreenState={api.fetchScreenState}
           setScreenMode={api.setScreenMode}
@@ -181,10 +195,20 @@ export function App() {
           defaultTab={activeTab}
           character={character}
           onSelectCharacter={handleSelectCharacter}
+          onOpenApiSetup={() => setShowApiSetup(true)}
         />
       </div>
       {/* ── Permission Modal (always-on, appears when agent needs approval) ── */}
       <PermissionModal />
+      {/* ── First-run / Credential Vault Setup Modal ── */}
+      <ApiKeySetupModal
+        isOpen={showApiSetup}
+        onConfigured={(models) => {
+          setShowApiSetup(false);
+          window.dispatchEvent(new CustomEvent('johnny:models-updated', { detail: models }));
+        }}
+        onSkip={() => setShowApiSetup(false)}
+      />
     </>
   );
 }

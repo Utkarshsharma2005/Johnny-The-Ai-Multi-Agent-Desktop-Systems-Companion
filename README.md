@@ -169,6 +169,16 @@ npm run dev
 
 ---
 
+## Redesign V2 & Phase 1 Highlights
+
+- **Pure Solid Design System**: Inspired by Cursor, Antigravity, and GitHub Desktop. Strict `#0A0A0B` / `#111113` / `#17171A` palette with `#26262A` borders, Inter typography, 32px height buttons, zero blue gradients, zero glassmorphism.
+- **100% Real Nemotron Ultra 550B**: Real SSE token streaming from `nvidia/nemotron-3-ultra-550b-a55b` via NVIDIA NIM, displaying live reasoning thoughts and accurate token telemetry.
+- **Event Bus Hardening**: Fixed the multi-agent `metadata` argument bug in `agent_bus.py`, ensuring multi-agent deliberations run cleanly without Python tracebacks.
+- **First-Time UX & Token Bar**: Onboarding screen with 3 one-click prompts and daily token usage budget bar (`Today: X / 100k`).
+- **Feature Documentation**: See [`docs/FEATURE-chat-real-nemotron.md`](docs/FEATURE-chat-real-nemotron.md).
+
+---
+
 ## Verification & Testing
 
 Verify that all subsystems, sandboxes, and verification engines are functional:

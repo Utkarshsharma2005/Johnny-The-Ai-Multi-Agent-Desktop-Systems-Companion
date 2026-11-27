@@ -101,6 +101,9 @@ class VerificationEngine:
         """
         Executes the full verification pipeline and compiles a VerificationReport.
         """
+        if target_path == ".":
+            from backend.core.workspace import workspace_manager
+            target_path = str(workspace_manager.active_path)
         requested_checks = set(checks) if checks else {"LINT", "UNIT_TEST", "HEALTH_CHECK"}
         results: Dict[str, VerificationCheckResult] = {}
         start_total = time.perf_counter()

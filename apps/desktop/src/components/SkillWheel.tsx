@@ -1,10 +1,12 @@
 /**
- * SkillWheel.tsx — pet-following radial action menu.
+ * SkillWheel.tsx — Phase 8 Juno 280px Radial Action Wheel.
  *
  * Architecture:
- *  - Eight primary console destinations with a secondary More ring.
- *  - Four labeled quick actions and status in the center hub.
- *  - Tracks and clamps to the pet position supplied by PetEngine.
+ *  - 280px diameter circular wheel (#17171A, 1px solid #26262A, no blue gradients).
+ *  - Center: Juno emotion SVG (112x112) reflecting live agentState with CSS animations.
+ *  - Inner Ring: 4 primary 64px circular buttons (Chat, Code, Agents, Console).
+ *  - Outer Ring: Contextual sub-actions revealed on hover/focus of an inner button.
+ *  - Full keyboard support: Arrow keys to navigate, Enter to select, Esc to close.
  */
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -23,14 +25,24 @@ import {
   ArrowLeft,
   CheckCircle2,
   ClipboardCheck,
-  Cpu,
   Activity,
 } from 'lucide-react';
 import type { AgentState } from '../engine/Director';
 import type { PetPosition } from '../engine/PetEngine';
 import { playWheelSound } from '../engine/wheelSounds';
 
-export type WheelAction = 'chat' | 'vision' | 'browser' | 'tools' | 'memory' | 'tasks' | 'orchestration' | 'settings' | 'requirements' | 'verify' | 'telemetry';
+export type WheelAction =
+  | 'chat'
+  | 'vision'
+  | 'browser'
+  | 'tools'
+  | 'memory'
+  | 'tasks'
+  | 'orchestration'
+  | 'settings'
+  | 'requirements'
+  | 'verify'
+  | 'telemetry';
 
 interface SkillWheelProps {
   character: string;
@@ -43,72 +55,109 @@ interface SkillWheelProps {
   onPetPosition: (callback: (position: PetPosition) => void) => () => void;
 }
 
-interface SectorDef {
-  id: WheelAction | 'characters' | 'more';
+interface SubActionDef {
+  id: WheelAction | 'characters';
   label: string;
   icon: React.ReactNode;
-  accent: string;
 }
 
-const MAIN_SECTORS: SectorDef[] = [
-  { id: 'chat',             label: 'Chat',        icon: <MessageSquare size={16} />, accent: '#6366f1' },
-  { id: 'vision',           label: 'Vision',      icon: <Eye size={16} />,           accent: '#06b6d4' },
-  { id: 'browser',          label: 'Browser',     icon: <Globe size={16} />,         accent: '#3b82f6' },
-  { id: 'tasks',            label: 'Tasks',       icon: <Terminal size={16} />,      accent: '#f59e0b' },
-  { id: 'memory',           label: 'Memory',      icon: <Database size={16} />,      accent: '#a855f7' },
-  { id: 'tools',            label: 'Tools',       icon: <Wrench size={16} />,        accent: '#38bdf8' },
-  { id: 'verify',           label: 'Verify',      icon: <CheckCircle2 size={16} />, accent: '#22c55e' },
-  { id: 'more',             label: 'More',        icon: <Sparkles size={16} />,      accent: '#ec4899' },
-];
+interface InnerButtonDef {
+  id: 'chat' | 'code' | 'agents' | 'console';
+  label: string;
+  primaryAction: WheelAction;
+  angle: number; // degrees clockwise from top (0 = top, 90 = right, 180 = bottom, 270 = left)
+  icon: React.ReactNode;
+  tooltip: string;
+  subActions: SubActionDef[];
+}
 
-const MORE_SECTORS: SectorDef[] = [
-  { id: 'requirements', label: 'Requirements', icon: <ClipboardCheck size={16} />, accent: '#38bdf8' },
-  { id: 'orchestration',label: 'Multi-Agent',  icon: <Users size={16} />,          accent: '#3E7BFA' },
-  { id: 'telemetry',    label: 'Telemetry',    icon: <Activity size={16} />,        accent: '#06b6d4' },
-  { id: 'settings',     label: 'Settings',     icon: <Settings size={16} />,        accent: '#94a3b8' },
-  { id: 'characters',   label: 'Characters',   icon: <Sparkles size={16} />,        accent: '#ec4899' },
+const INNER_BUTTONS: InnerButtonDef[] = [
+  {
+    id: 'chat',
+    label: 'Chat',
+    primaryAction: 'chat',
+    angle: 0,
+    icon: <MessageSquare size={18} />,
+    tooltip: 'Open Chat Console',
+    subActions: [
+      { id: 'vision', label: 'Vision', icon: <Eye size={12} /> },
+      { id: 'browser', label: 'Browser', icon: <Globe size={12} /> },
+    ],
+  },
+  {
+    id: 'code',
+    label: 'Code',
+    primaryAction: 'tasks',
+    angle: 90,
+    icon: <Terminal size={18} />,
+    tooltip: 'Autonomous DAG & Code Review',
+    subActions: [
+      { id: 'tasks', label: 'New Task', icon: <Terminal size={12} /> },
+      { id: 'verify', label: 'Verify', icon: <CheckCircle2 size={12} /> },
+      { id: 'requirements', label: 'Specs', icon: <ClipboardCheck size={12} /> },
+    ],
+  },
+  {
+    id: 'agents',
+    label: 'Agents',
+    primaryAction: 'orchestration',
+    angle: 180,
+    icon: <Users size={18} />,
+    tooltip: 'Multi-Agent Council',
+    subActions: [
+      { id: 'orchestration', label: 'View Fleet', icon: <Users size={12} /> },
+      { id: 'memory', label: 'Memory', icon: <Database size={12} /> },
+    ],
+  },
+  {
+    id: 'console',
+    label: 'Console',
+    primaryAction: 'settings',
+    angle: 270,
+    icon: <Settings size={18} />,
+    tooltip: 'System, Tools & Telemetry',
+    subActions: [
+      { id: 'tools', label: 'Tools', icon: <Wrench size={12} /> },
+      { id: 'telemetry', label: 'Telemetry', icon: <Activity size={12} /> },
+      { id: 'settings', label: 'System', icon: <Settings size={12} /> },
+      { id: 'characters', label: 'Persona', icon: <Sparkles size={12} /> },
+    ],
+  },
 ];
 
 const CHARACTERS = [
-  { id: 'albedo',    name: 'Albedo',    role: 'Calm Alchemist' },
-  { id: 'deadpool',  name: 'Deadpool',  role: 'Snarky Partner' },
-  { id: 'klee',      name: 'Klee',      role: 'Curious Spark' },
-  { id: 'spongebob', name: 'SpongeBob', role: 'High Energy' },
+  { id: 'albedo', name: 'Albedo' },
+  { id: 'deadpool', name: 'Deadpool' },
+  { id: 'klee', name: 'Klee' },
+  { id: 'spongebob', name: 'SpongeBob' },
 ];
 
-const R_INNER = 72;   // Inner circle radius (center hub)
-const R_OUTER = 135;  // Outer ring radius; matches the pet engine's edge clearance
+const WHEEL_DIAMETER = 280;
+const WHEEL_RADIUS = WHEEL_DIAMETER / 2; // 140px
+const INNER_RING_RADIUS = 96; // Distance from center to each 64px button center
 
-function polarToCartesian(centerX: number, centerY: number, radius: number, angleInDegrees: number) {
-  const angleInRadians = ((angleInDegrees - 90) * Math.PI) / 180.0;
+const FACE_MAP: Record<AgentState, string> = {
+  IDLE: 'idle',
+  THINKING: 'thinking',
+  WORKING: 'working',
+  COMPLETED: 'success',
+  ERROR: 'error',
+};
+
+const ANIMATION_MAP: Record<AgentState, string> = {
+  IDLE: 'j-juno-float 3s ease-in-out infinite',
+  THINKING: 'j-juno-bob 0.8s ease-in-out infinite',
+  WORKING: 'j-juno-wiggle 0.4s ease-in-out infinite',
+  COMPLETED: 'j-juno-jump 0.6s ease-in-out 2',
+  ERROR: 'j-juno-droop 0.4s ease forwards',
+};
+
+function polarToXY(radius: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
   return {
-    x: centerX + radius * Math.cos(angleInRadians),
-    y: centerY + radius * Math.sin(angleInRadians),
+    x: radius * Math.cos(rad),
+    y: radius * Math.sin(rad),
   };
-}
-
-function createWedgePath(
-  centerX: number,
-  centerY: number,
-  innerR: number,
-  outerR: number,
-  startDeg: number,
-  endDeg: number
-) {
-  const p1 = polarToCartesian(centerX, centerY, outerR, endDeg);
-  const p2 = polarToCartesian(centerX, centerY, outerR, startDeg);
-  const p3 = polarToCartesian(centerX, centerY, innerR, startDeg);
-  const p4 = polarToCartesian(centerX, centerY, innerR, endDeg);
-
-  const largeArcFlag = endDeg - startDeg <= 180 ? '0' : '1';
-
-  return `
-    M ${p1.x} ${p1.y}
-    A ${outerR} ${outerR} 0 ${largeArcFlag} 0 ${p2.x} ${p2.y}
-    L ${p3.x} ${p3.y}
-    A ${innerR} ${innerR} 0 ${largeArcFlag} 1 ${p4.x} ${p4.y}
-    Z
-  `;
 }
 
 export const SkillWheel: React.FC<SkillWheelProps> = ({
@@ -121,42 +170,77 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
   onTerminateTasks,
   onPetPosition,
 }) => {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [viewMode, setViewMode] = useState<'hub' | 'characters' | 'more'>('hub');
+  const [activeIdx, setActiveIdx] = useState<number>(0);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [showCharacters, setShowCharacters] = useState(false);
   const [terminating, setTerminating] = useState(false);
   const [wheelScale, setWheelScale] = useState(1);
+  const [imgSrc, setImgSrc] = useState(`/juno/State=juno_${FACE_MAP[agentState] || 'idle'}.svg`);
+
   const ref = useRef<HTMLDivElement>(null);
   const lastPosition = useRef<PetPosition>({ x: 0, y: 0, size: 96 });
-  const sectors = viewMode === 'more' ? MORE_SECTORS : MAIN_SECTORS;
 
-  // Close on Escape or click outside
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const face = FACE_MAP[agentState] || 'idle';
+    setImgSrc(`/juno/State=juno_${face}.svg`);
+  }, [agentState]);
+
+  // Keyboard navigation (Arrow keys, Enter, Esc) + click outside to close
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (showCharacters) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        playWheelSound('hover');
+        setActiveIdx((prev) => {
+          const next = (prev + 1) % INNER_BUTTONS.length;
+          setHoveredIdx(next);
+          return next;
+        });
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        playWheelSound('hover');
+        setActiveIdx((prev) => {
+          const next = (prev - 1 + INNER_BUTTONS.length) % INNER_BUTTONS.length;
+          setHoveredIdx(next);
+          return next;
+        });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        playWheelSound('select');
+        onAction(INNER_BUTTONS[activeIdx].primaryAction);
+      }
     };
+
     const clickOutside = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         onClose();
       }
     };
-    window.addEventListener('keydown', handler);
+
+    window.addEventListener('keydown', onKeyDown);
     const timer = setTimeout(() => {
       window.addEventListener('mousedown', clickOutside);
     }, 60);
 
     return () => {
       clearTimeout(timer);
-      window.removeEventListener('keydown', handler);
+      window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('mousedown', clickOutside);
     };
-  }, [onClose]);
+  }, [activeIdx, onAction, onClose, showCharacters]);
 
-  // Keep the whole wheel visible and follow the engine's live pet position.
+  // Clamp wheel to viewport around PetEngine's live position
   useEffect(() => {
     const placeWheel = (position: PetPosition, scale: number) => {
       const element = ref.current;
       if (!element) return;
-      const radius = (R_OUTER + 5) * scale;
+      const radius = (WHEEL_RADIUS + 48) * scale;
       const centerX = position.x + position.size / 2;
       const centerY = position.y + position.size / 2;
       const clampCenter = (value: number, extent: number, max: number) =>
@@ -166,15 +250,19 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
       element.style.left = `calc(50% + ${offsetX}px)`;
       element.style.top = `calc(50% + ${offsetY}px)`;
     };
+
     const updatePosition = (position = lastPosition.current) => {
       lastPosition.current = position;
       placeWheel(position, wheelScale);
     };
+
     const updateScale = () => {
-      const scale = Math.max(0.1, Math.min(1, (Math.min(window.innerWidth, window.innerHeight) - 16) / ((R_OUTER + 5) * 2)));
+      const maxExtent = (WHEEL_RADIUS + 48) * 2;
+      const scale = Math.max(0.5, Math.min(1, (Math.min(window.innerWidth, window.innerHeight) - 16) / maxExtent));
       setWheelScale(scale);
       placeWheel(lastPosition.current, scale);
     };
+
     const unsubscribe = onPetPosition(updatePosition);
     updateScale();
     window.addEventListener('resize', updateScale);
@@ -195,21 +283,9 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
     }
   };
 
-  const getStatusColor = () => {
-    if (notificationMode === 'red') return '#ef4444';
-    if (notificationMode === 'yellow') return '#f59e0b';
-    return '#10b981';
-  };
-
-  const getStatusLabel = () => {
-    if (notificationMode === 'red') return 'Critical / Browser';
-    if (notificationMode === 'yellow') return 'Working / Task';
-    return 'Ready / Idle';
-  };
-
-  const numSectors = sectors.length;
-  const sliceAngle = 360 / numSectors;
-  const gap = 2.0; // visual separation gap between annular sectors
+  const focusedButton = hoveredIdx !== null ? INNER_BUTTONS[hoveredIdx] : null;
+  const statusDotColor =
+    notificationMode === 'red' ? '#EF4444' : notificationMode === 'yellow' ? '#F59E0B' : '#22C55E';
 
   return (
     <div
@@ -227,362 +303,294 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
         transformOrigin: 'center center',
       }}
       role="menu"
-      aria-label="Johnny Character Action Wheel"
+      aria-label="Juno Action Wheel"
     >
-      {/* ── Outer Annular Sector Ring (SVG) ────────────────────────── */}
-      <svg
-        width={R_OUTER * 2 + 10}
-        height={R_OUTER * 2 + 10}
-        viewBox={`${-(R_OUTER + 5)} ${-(R_OUTER + 5)} ${(R_OUTER + 5) * 2} ${(R_OUTER + 5) * 2}`}
+      {/* ── 280px Circular Wheel Surface ───────────────────────────── */}
+      <div
         style={{
           position: 'absolute',
-          left: -(R_OUTER + 5),
-          top: -(R_OUTER + 5),
-          overflow: 'visible',
-          filter: 'drop-shadow(0 12px 32px rgba(0, 0, 0, 0.7))',
+          left: -WHEEL_RADIUS,
+          top: -WHEEL_RADIUS,
+          width: WHEEL_DIAMETER,
+          height: WHEEL_DIAMETER,
+          borderRadius: '50%',
+          background: '#17171A',
+          border: '1px solid #26262A',
+          boxShadow: '0 20px 48px rgba(0, 0, 0, 0.75)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
       >
-        <defs>
-          <radialGradient id="skill-wheel-ring-bg" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="hsla(230, 24%, 14%, 0.94)" />
-            <stop offset="100%" stopColor="hsla(230, 26%, 8%, 0.96)" />
-          </radialGradient>
-        </defs>
+        {/* Subtle inner guide ring */}
+        <div
+          style={{
+            position: 'absolute',
+            width: 124,
+            height: 124,
+            borderRadius: '50%',
+            border: '1px solid #26262A',
+            pointerEvents: 'none',
+          }}
+        />
 
-        {sectors.map((sector, i) => {
-          const startAngle = i * sliceAngle + gap / 2;
-          const endAngle = (i + 1) * sliceAngle - gap / 2;
-          const isHovered = hoveredIndex === i;
-          const pathD = createWedgePath(0, 0, R_INNER + 2, R_OUTER, startAngle, endAngle);
-
-          return (
-            <path
-              key={sector.id}
-              d={pathD}
-              fill={isHovered ? 'hsla(230, 30%, 22%, 0.98)' : 'url(#skill-wheel-ring-bg)'}
-              stroke={isHovered ? sector.accent : 'hsla(220, 20%, 30%, 0.45)'}
-              strokeWidth={isHovered ? '1.8' : '1'}
-              style={{
-                cursor: 'pointer',
-                transition: 'fill 140ms ease, stroke 140ms ease, filter 140ms ease',
-                filter: isHovered ? `drop-shadow(0 0 10px ${sector.accent}77)` : 'none',
-              }}
-              onMouseEnter={() => {
-                setHoveredIndex(i);
-                playWheelSound('hover');
-              }}
-              onMouseLeave={() => setHoveredIndex(null)}
-              onClick={() => {
-                playWheelSound('select');
-                if (sector.id === 'more') {
-                  setViewMode('more');
-                } else if (sector.id === 'characters') {
-                  setViewMode('characters');
-                } else {
-                  onAction(sector.id as WheelAction);
-                }
-              }}
-              role="menuitem"
-              aria-label={sector.label}
-              tabIndex={0}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  playWheelSound('select');
-                  if (sector.id === 'more') setViewMode('more');
-                  else if (sector.id === 'characters') setViewMode('characters');
-                  else onAction(sector.id as WheelAction);
-                }
-              }}
-            />
-          );
-        })}
-      </svg>
-
-      {/* ── Outer Icons Placed over Wedges ─────────────────────────── */}
-      {sectors.map((sector, i) => {
-        const midAngle = i * sliceAngle + sliceAngle / 2;
-        const iconRadius = (R_INNER + R_OUTER) / 2;
-        const pos = polarToCartesian(0, 0, iconRadius, midAngle);
-        const isHovered = hoveredIndex === i;
-
-        return (
+        {/* ── Center: Juno Emotion Face or Character Switcher ───────── */}
+        {!showCharacters ? (
           <div
-            key={sector.id}
-            onMouseEnter={() => setHoveredIndex(i)}
-            onMouseLeave={() => setHoveredIndex(null)}
+            onClick={() => {
+              playWheelSound('select');
+              onAction('chat');
+            }}
+            title="Click to open Console"
             style={{
-              position: 'absolute',
-              left: pos.x,
-              top: pos.y,
-              transform: `translate(-50%, -50%) scale(${isHovered ? 1.2 : 1})`,
-              color: isHovered ? sector.accent : '#cbd5e1',
+              width: 112,
+              height: 112,
+              borderRadius: '50%',
+              background: 'transparent',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
-              pointerEvents: 'none',
-              transition: 'transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), color 140ms ease',
+              position: 'relative',
+              zIndex: 4,
             }}
           >
-            {sector.icon}
-            {isHovered && (
-              <span
-                style={{
-                  position: 'absolute',
-                  top: -16,
-                  background: 'rgba(15, 23, 42, 0.95)',
-                  border: `1px solid ${sector.accent}88`,
-                  borderRadius: 999,
-                  padding: '1px 6px',
-                  fontSize: 9,
-                  fontWeight: 700,
-                  color: sector.accent,
-                  whiteSpace: 'nowrap',
-                  pointerEvents: 'none',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
-                }}
-              >
-                {sector.label}
-              </span>
-            )}
-          </div>
-        );
-      })}
-
-      {/* ── Center Hub (Inner Circle) ──────────────────────────────── */}
-      <div
-        style={{
-          position: 'absolute',
-          width: R_INNER * 2,
-          height: R_INNER * 2,
-          boxSizing: 'border-box',
-          borderRadius: '50%',
-          background: 'radial-gradient(circle at 50% 30%, rgba(28, 36, 55, 0.98), rgba(9, 12, 21, 0.99) 72%)',
-          backdropFilter: 'blur(24px)',
-          border: '1.5px solid hsla(220, 20%, 35%, 0.55)',
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 24px rgba(0,0,0,.52), 0 10px 32px rgba(0,0,0,.48)',
-          transform: 'translate(-50%, -50%)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          overflow: 'hidden',
-          padding: 8,
-          zIndex: 10,
-        }}
-      >
-        {viewMode === 'hub' ? (
-          <>
-            {/* Background Character Watermark Avatar */}
             <img
-              src={`/assets/${character}/walk1.png`}
-              alt={character}
+              src={imgSrc}
+              alt={`Juno (${agentState})`}
+              onError={() => setImgSrc('/juno/State=juno_idle.svg')}
               style={{
-                position: 'absolute',
-                width: 60,
-                height: 60,
+                width: 96,
+                height: 96,
                 objectFit: 'contain',
-                opacity: 0.18,
+                background: 'transparent',
+                animation: ANIMATION_MAP[agentState] || ANIMATION_MAP.IDLE,
                 pointerEvents: 'none',
-                filter: 'grayscale(30%)',
               }}
             />
 
-            {/* Notification LED dot (3 Modes: Green, Yellow, Red) */}
+            {/* Status indicator + Close/Stop controls */}
             <div
               style={{
+                position: 'absolute',
+                bottom: 2,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 5,
-                marginBottom: 2,
-                zIndex: 2,
+                gap: 6,
+                background: '#111113',
+                border: '1px solid #26262A',
+                borderRadius: 999,
+                padding: '2px 7px',
               }}
-              title={`Notification Mode: ${getStatusLabel()}`}
+              onClick={(e) => e.stopPropagation()}
             >
               <span
                 style={{
-                  width: 7,
-                  height: 7,
+                  width: 6,
+                  height: 6,
                   borderRadius: '50%',
-                  background: getStatusColor(),
-                  boxShadow: `0 0 8px ${getStatusColor()}`,
-                  animation: notificationMode !== 'green' ? 'j-pulse 1s ease infinite' : 'none',
+                  background: statusDotColor,
                 }}
+                title={`State: ${agentState}`}
               />
-              <span style={{ fontSize: 9, color: getStatusColor(), fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                {notificationMode}
+              <span style={{ fontSize: 9, fontWeight: 600, color: '#A1A1AA', letterSpacing: 0.3 }}>
+                {agentState}
               </span>
-            </div>
-
-            {/* Character Name */}
-            <div
-              style={{
-                fontSize: 12,
-                fontWeight: 800,
-                color: '#f8fafc',
-                letterSpacing: 0.5,
-                zIndex: 2,
-                textTransform: 'capitalize',
-                lineHeight: 1.1,
-              }}
-            >
-              {character}
-            </div>
-
-            {/* Status text */}
-            <div
-              style={{
-                fontSize: 9,
-                color: '#94a3b8',
-                marginBottom: 6,
-                zIndex: 2,
-              }}
-            >
-              {getStatusLabel()}
-            </div>
-
-            {/* Quick actions: common console destinations, task control, and character switcher. */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: 3,
-                zIndex: 2,
-                width: '100%',
-                marginBottom: 3,
-              }}
-            >
-              {[
-                { label: 'Chat', icon: <MessageSquare size={10} />, action: () => onAction('chat'), color: '#3E7BFA' },
-                { label: 'Agents', icon: <Users size={10} />, action: () => onAction('orchestration'), color: '#818cf8' },
-                { label: 'Stop', icon: <OctagonAlert size={10} />, action: handleTerminate, color: '#f87171', disabled: terminating },
-                { label: 'Character', icon: <Sparkles size={10} />, action: () => setViewMode('characters'), color: '#f472b6' },
-              ].map((quick) => (
+              {notificationMode !== 'green' && onTerminateTasks && (
                 <button
-                  key={quick.label}
                   type="button"
-                  onClick={quick.action}
-                  disabled={quick.disabled}
-                  title={quick.label === 'Stop' ? 'Terminate running tasks' : quick.label}
+                  onClick={handleTerminate}
+                  disabled={terminating}
+                  title="Stop active tasks"
                   style={{
-                    minWidth: 0, height: 22, padding: '0 4px', borderRadius: 7,
-                    background: 'rgba(30, 41, 59, 0.82)', border: `1px solid ${quick.color}55`,
-                    color: quick.color, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3,
-                    cursor: quick.disabled ? 'not-allowed' : 'pointer', fontSize: 8, fontWeight: 700,
-                    whiteSpace: 'nowrap',
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#EF4444',
+                    padding: 0,
+                    display: 'flex',
+                    cursor: terminating ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  {quick.icon}<span>{quick.label}</span>
+                  <OctagonAlert size={10} />
                 </button>
-              ))}
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                title="Close Wheel (Esc)"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#71717A',
+                  padding: 0,
+                  display: 'flex',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={10} />
+              </button>
             </div>
-
-            {/* Close Button (×) */}
-            <button
-              onClick={onClose}
-              title="Close Menu (Esc)"
-              style={{
-                width: 18,
-                height: 18,
-                borderRadius: '50%',
-                background: 'rgba(30, 41, 59, 0.7)',
-                border: '1px solid rgba(148, 163, 184, 0.3)',
-                color: '#94a3b8',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                padding: 0,
-                zIndex: 2,
-              }}
-            >
-              <X size={10} />
-            </button>
-          </>
+          </div>
         ) : (
-          /* Character Switcher Mode inside Inner Hub */
           <div
             style={{
+              width: 120,
+              height: 120,
+              borderRadius: '50%',
+              background: '#111113',
+              border: '1px solid #26262A',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              width: '100%',
-              height: '100%',
-              justifyContent: 'space-between',
-              padding: 4,
+              justifyContent: 'center',
+              padding: 10,
+              gap: 6,
+              zIndex: 5,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 700, color: '#ec4899' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 600, color: '#F4F4F5' }}>
               <button
-                onClick={() => setViewMode('hub')}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 0 }}
-                title="Back"
+                type="button"
+                onClick={() => setShowCharacters(false)}
+                style={{ background: 'none', border: 'none', color: '#A1A1AA', cursor: 'pointer', padding: 0, display: 'flex' }}
               >
                 <ArrowLeft size={11} />
               </button>
-              <span>{viewMode === 'characters' ? 'Characters' : 'More tools'}</span>
+              <span>Persona</span>
             </div>
-
-            {/* 2x2 Character Grid */}
-            {viewMode === 'characters' ? <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, 1fr)',
-                gap: 4,
-                width: '100%',
-                padding: '0 2px',
-              }}
-            >
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 4, width: '100%' }}>
               {CHARACTERS.map((c) => {
                 const isActive = character === c.id;
                 return (
                   <button
                     key={c.id}
+                    type="button"
                     onClick={() => {
                       onSelectCharacter?.(c.id);
-                      setViewMode('hub');
+                      setShowCharacters(false);
                     }}
-                    title={c.name}
                     style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      padding: 2,
+                      fontSize: 9,
+                      fontWeight: 600,
+                      padding: '4px 2px',
                       borderRadius: 6,
-                      background: isActive ? 'rgba(99, 102, 241, 0.35)' : 'rgba(30, 41, 59, 0.7)',
-                      border: isActive ? '1px solid #6366f1' : '1px solid rgba(148, 163, 184, 0.2)',
+                      background: isActive ? '#F4F4F5' : '#1E1E22',
+                      color: isActive ? '#0A0A0B' : '#D4D4D8',
+                      border: '1px solid #2A2A2E',
                       cursor: 'pointer',
-                      transition: 'transform 100ms ease',
                     }}
                   >
-                    <img
-                      src={`/assets/${c.id}/walk1.png`}
-                      alt={c.name}
-                      style={{ width: 22, height: 22, objectFit: 'contain' }}
-                    />
-                    <span style={{ fontSize: 8, fontWeight: 700, color: isActive ? '#818cf8' : '#e2e8f0', marginTop: 1 }}>
-                      {c.name}
-                    </span>
+                    {c.name}
                   </button>
                 );
               })}
-            </div> : <p style={{ margin: 0, padding: '0 8px', textAlign: 'center', fontSize: 9, lineHeight: 1.35, color: '#94a3b8' }}>Choose a console section from the outer ring.</p>}
+            </div>
+          </div>
+        )}
 
+        {/* ── Inner Ring: 4 Circular 64px Buttons ──────────────────── */}
+        {INNER_BUTTONS.map((btn, idx) => {
+          const pos = polarToXY(INNER_RING_RADIUS, btn.angle);
+          const isFocused = hoveredIdx === idx || (hoveredIdx === null && activeIdx === idx);
+
+          return (
             <button
-              onClick={() => setViewMode('hub')}
+              key={btn.id}
+              type="button"
+              role="menuitem"
+              title={btn.tooltip}
+              onMouseEnter={() => {
+                setHoveredIdx(idx);
+                setActiveIdx(idx);
+                playWheelSound('hover');
+              }}
+              onClick={() => {
+                playWheelSound('select');
+                onAction(btn.primaryAction);
+              }}
               style={{
-                fontSize: 9,
-                color: '#94a3b8',
-                background: 'none',
-                border: 'none',
+                position: 'absolute',
+                left: WHEEL_RADIUS + pos.x - 32,
+                top: WHEEL_RADIUS + pos.y - 32,
+                width: 64,
+                height: 64,
+                borderRadius: '50%',
+                background: isFocused ? '#27272A' : '#1E1E22',
+                border: `1px solid ${isFocused ? '#F4F4F5' : '#2E2E34'}`,
+                color: isFocused ? '#FFFFFF' : '#D4D4D8',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 3,
                 cursor: 'pointer',
-                padding: 0,
+                transition: 'transform 140ms ease, background 140ms ease, border-color 140ms ease',
+                transform: isFocused ? 'scale(1.06)' : 'scale(1)',
+                zIndex: 3,
               }}
             >
-              Cancel
+              {btn.icon}
+              <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: 0.2 }}>{btn.label}</span>
             </button>
+          );
+        })}
+
+        {/* ── Outer Ring: Sub-Actions on Hover ─────────────────────── */}
+        {focusedButton && !showCharacters && (
+          <div
+            onMouseLeave={() => setHoveredIdx(null)}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+            }}
+          >
+            {focusedButton.subActions.map((sub, sIdx) => {
+              const total = focusedButton.subActions.length;
+              const spread = 28;
+              const offsetAngle = (sIdx - (total - 1) / 2) * spread;
+              const subPos = polarToXY(WHEEL_RADIUS + 26, focusedButton.angle + offsetAngle);
+
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => {
+                    playWheelSound('select');
+                    if (sub.id === 'characters') {
+                      setShowCharacters(true);
+                    } else {
+                      onAction(sub.id);
+                    }
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: WHEEL_RADIUS + subPos.x,
+                    top: WHEEL_RADIUS + subPos.y,
+                    transform: 'translate(-50%, -50%)',
+                    pointerEvents: 'auto',
+                    background: '#17171A',
+                    border: '1px solid #3F3F46',
+                    borderRadius: 999,
+                    padding: '4px 10px',
+                    color: '#F4F4F5',
+                    fontSize: 10,
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                    boxShadow: '0 6px 16px rgba(0, 0, 0, 0.65)',
+                    zIndex: 6,
+                  }}
+                >
+                  {sub.icon}
+                  <span>{sub.label}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

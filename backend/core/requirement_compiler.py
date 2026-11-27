@@ -43,10 +43,18 @@ class RequirementCompiler:
         """
         Inspects workspace, infers environment parameters, and generates consolidated questionnaire.
         """
+        if workspace_path == ".":
+            from backend.core.workspace import workspace_manager
+            workspace_path = str(workspace_manager.active_path)
         self._goal = goal_prompt
         self._known_requirements = self._inspect_environment(workspace_path)
         self._questions = self._generate_questions(goal_prompt, self._known_requirements)
-        self._status = RequirementStatus.QUESTIONNAIRE_READY
+        if not self._questions:
+            # Fully specified, verification, or direct engineering task: auto-lock directly into DAG!
+            self._locked_requirements = {**self._known_requirements}
+            self._status = RequirementStatus.LOCKED
+        else:
+            self._status = RequirementStatus.QUESTIONNAIRE_READY
 
         return self.get_state()
 
@@ -119,12 +127,23 @@ class RequirementCompiler:
     def _generate_questions(self, goal: str, known: Dict[str, Any]) -> List[RequirementQuestion]:
         """
         Generates open question items tailored to the user's task goal.
+        Returns an empty list for verification, testing, or self-contained tasks
+        so they can auto-lock into the Execution DAG immediately without friction.
         """
         questions = []
         goal_lower = goal.lower()
 
-        # Architecture & Storage
-        if "auth" in goal_lower or "user" in goal_lower or "login" in goal_lower:
+        # 1. Direct or verification goals require NO questionnaire
+        direct_keywords = [
+            "verify", "test", "check", "inspect", "run", "lint", "syntax",
+            "hello", "print", "status", "diff", "read", "tree", "diagnostic",
+            "git status", "pytest", "cargo"
+        ]
+        if any(k in goal_lower for k in direct_keywords):
+            return []
+
+        # 2. Domain-specific questions only when relevant to the user's goal
+        if "auth" in goal_lower or "login" in goal_lower:
             questions.append(RequirementQuestion(
                 id="auth_method",
                 question="Preferred Authentication Method?",
@@ -133,7 +152,7 @@ class RequirementCompiler:
                 default_option="JWT Bearer Tokens"
             ))
 
-        if "db" in goal_lower or "database" in goal_lower or "store" in goal_lower or "data" in goal_lower:
+        if "db" in goal_lower or "database" in goal_lower or "postgres" in goal_lower:
             questions.append(RequirementQuestion(
                 id="database_engine",
                 question="Database Engine Selection?",
@@ -142,21 +161,13 @@ class RequirementCompiler:
                 default_option="SQLite (Local File)"
             ))
 
-        # Default task configuration questions if no specific domain matched
-        if not questions:
+        if "frontend" in goal_lower or "ui" in goal_lower or "website" in goal_lower:
             questions.append(RequirementQuestion(
-                id="execution_mode",
-                question="Task Execution Autonomy Level?",
-                description="Select whether Johnny executes changes automatically or requests confirmation per step.",
-                options=["Autonomous (Lock & Run)", "Step-by-Step Confirmation", "Dry-Run Only"],
-                default_option="Autonomous (Lock & Run)"
-            ))
-            questions.append(RequirementQuestion(
-                id="verification_strategy",
-                question="Automated Verification Strategy?",
-                description="Choose how completed changes should be verified.",
-                options=["Run Unit Test Suite (Pytest/NPM)", "Lint & Type Check Only", "Manual Inspection"],
-                default_option="Run Unit Test Suite (Pytest/NPM)"
+                id="frontend_framework",
+                question="Target Frontend Framework?",
+                description="Select the UI framework for the deliverable.",
+                options=["React (Vite)", "Next.js", "Vanilla HTML/CSS/JS"],
+                default_option="React (Vite)"
             ))
 
         return questions

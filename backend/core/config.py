@@ -14,14 +14,17 @@ class Settings(BaseSettings):
     NIM_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
 
     LLAMA_MODEL_ID: str = "nvidia/nemotron-3-ultra-550b-a55b"
-    MINIMAX_MODEL_ID: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-    MINIMAX_FLASH_MODEL_ID: str = "minimaxai/minimax-m3.1-flash"
-    DEEPSEEK_MODEL_ID: str = "deepseek-ai/deepseek-v4.1-flash"
-    DEEPSEEK_FLASH_MODEL_ID: str = "deepseek-ai/deepseek-v4.1-flash"
     NEMOTRON_MODEL_ID: str = "nvidia/nemotron-3-ultra-550b-a55b"
-    NEMOTRON_VL_MODEL_ID: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-    GLM_MODEL_ID: str = "z-ai/glm-5.3-flash"
+    LIGHTNING_MODEL_ID: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    LAGUNA_MODEL_ID: str = "poolside/laguna-xs-2.1"
     MISTRAL_MODEL_ID: str = "mistralai/mistral-large-4-1t-a52b"
+    MINIMAX_FLASH_MODEL_ID: str = "minimaxai/minimax-m3.1-flash"
+    NEMOTRON_VL_MODEL_ID: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    BOLT_MODEL_ID: str = "nvidia/nemotron-3.5-bolt-e4b"
+    DEEPSEEK_MODEL_ID: str = "poolside/laguna-xs-2.1"
+    DEEPSEEK_FLASH_MODEL_ID: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    GLM_MODEL_ID: str = "minimaxai/minimax-m3.1-flash"
+    MINIMAX_MODEL_ID: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
     MODEL_PROVIDER: str = "nim"  # "nim" or "mock"
 

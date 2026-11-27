@@ -2,6 +2,7 @@ import subprocess
 from typing import Dict, Any
 from backend.tools.base import BaseTool
 from backend.security.permissions import SecurityLevel
+from backend.core.workspace import workspace_manager
 
 class GitStatusTool(BaseTool):
     def __init__(self):
@@ -16,7 +17,7 @@ class GitStatusTool(BaseTool):
         return {"type": "object", "properties": {}}
 
     def _run_tool(self, arguments: Dict[str, Any]) -> Any:
-        res = subprocess.run(["git", "status", "--porcelain", "-b"], capture_output=True, text=True, timeout=5)
+        res = subprocess.run(["git", "status", "--porcelain", "-b"], cwd=str(workspace_manager.active_path), capture_output=True, text=True, timeout=5)
         return {"status": res.stdout.strip(), "raw_output": res.stdout, "is_git_repo": res.returncode == 0}
 
 class GitDiffTool(BaseTool):
@@ -40,7 +41,7 @@ class GitDiffTool(BaseTool):
         cmd = ["git", "diff"]
         if arguments.get("staged"):
             cmd.append("--staged")
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        res = subprocess.run(cmd, cwd=str(workspace_manager.active_path), capture_output=True, text=True, timeout=5)
         return {"diff": res.stdout.strip(), "has_changes": bool(res.stdout.strip())}
 
 class GitCommitTool(BaseTool):
@@ -63,9 +64,10 @@ class GitCommitTool(BaseTool):
 
     def _run_tool(self, arguments: Dict[str, Any]) -> Any:
         msg = arguments["message"]
+        ws = str(workspace_manager.active_path)
         # Stage all changes
-        subprocess.run(["git", "add", "."], check=True, timeout=5)
-        res = subprocess.run(["git", "commit", "-m", msg], capture_output=True, text=True, timeout=5)
+        subprocess.run(["git", "add", "."], cwd=ws, check=True, timeout=5)
+        res = subprocess.run(["git", "commit", "-m", msg], cwd=ws, capture_output=True, text=True, timeout=5)
         return {"commit_message": msg, "output": res.stdout.strip(), "success": res.returncode == 0}
 
 class GitBranchTool(BaseTool):
@@ -81,5 +83,5 @@ class GitBranchTool(BaseTool):
         return {"type": "object", "properties": {}}
 
     def _run_tool(self, arguments: Dict[str, Any]) -> Any:
-        res = subprocess.run(["git", "branch", "-a"], capture_output=True, text=True, timeout=5)
+        res = subprocess.run(["git", "branch", "-a"], cwd=str(workspace_manager.active_path), capture_output=True, text=True, timeout=5)
         return {"branches": res.stdout.strip().splitlines() if res.returncode == 0 else []}

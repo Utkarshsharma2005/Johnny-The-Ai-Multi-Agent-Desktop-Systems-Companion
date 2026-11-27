@@ -112,10 +112,15 @@ class RunTerminalCommandTool(BaseTool):
 
     @staticmethod
     def _validated_cwd(cwd_arg: Any) -> str:
-        try:
-            resolved = Path(str(cwd_arg or ".")).expanduser().resolve()
-        except Exception as e:
-            raise ValueError(f"Invalid working directory: {e}")
+        from backend.core.workspace import workspace_manager
+        raw = str(cwd_arg or ".").strip()
+        if raw in ("", "."):
+            resolved = workspace_manager.active_path
+        else:
+            try:
+                resolved = Path(raw).expanduser().resolve()
+            except Exception as e:
+                raise ValueError(f"Invalid working directory: {e}")
         home = Path.home().resolve()
         if resolved != home and home not in resolved.parents:
             raise ValueError(

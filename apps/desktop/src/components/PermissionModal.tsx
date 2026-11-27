@@ -51,6 +51,7 @@ export const PermissionModal: React.FC = () => {
   const backoffUntilRef = useRef<number>(0);
 
   const fetchPermissions = useCallback(async () => {
+    if (typeof document !== 'undefined' && document.hidden) return;
     if (Date.now() < backoffUntilRef.current) return;
     try {
       const res = await fetch(`${API_BASE}/permissions`);
@@ -70,7 +71,7 @@ export const PermissionModal: React.FC = () => {
 
   useEffect(() => {
     fetchPermissions();
-    pollRef.current = setInterval(fetchPermissions, 3000);
+    pollRef.current = setInterval(fetchPermissions, 8000);
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };

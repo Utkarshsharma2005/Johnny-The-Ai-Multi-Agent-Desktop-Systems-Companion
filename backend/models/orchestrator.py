@@ -1,5 +1,6 @@
 import time
 import asyncio
+import logging
 from collections import deque
 from typing import List, Dict, Any, Optional, Deque
 from backend.models.base import ModelProvider
@@ -9,6 +10,8 @@ from backend.core.agent_bus import agent_bus, AgentEvent, EventType
 from backend.core.evidence_merger import (
     EvidenceMerger, ModelOpinion, MergedEvidenceReport, calibrate_confidence
 )
+
+log = logging.getLogger(__name__)
 
 # Bounded history to prevent RAM growth in long sessions
 _MAX_HISTORY = 100
@@ -57,8 +60,8 @@ class MultimodelOrchestrator:
         """
         target_models = models or [
             settings.NEMOTRON_MODEL_ID,
-            settings.DEEPSEEK_MODEL_ID,
-            settings.MISTRAL_MODEL_ID
+            settings.LIGHTNING_MODEL_ID,
+            settings.LAGUNA_MODEL_ID
         ]
 
         async def query_model(model_id: str) -> ModelOpinion:
@@ -86,15 +89,18 @@ class MultimodelOrchestrator:
                 )
             except Exception as e:
                 elapsed = (time.perf_counter() - start) * 1000.0
+                log.warning("Multi-agent model query error for %s: %s", model_id, e)
+                friendly_err = "Model response temporarily unavailable"
                 agent_bus.publish(AgentEvent(
                     type=EventType.AGENT_RESULT,
                     agent=short_name,
-                    content=f"Model failed: {str(e)}",
-                    severity="warn"
+                    content=f"{friendly_err} (latency: {round(elapsed, 1)}ms)",
+                    severity="warn",
+                    metadata={"error_type": type(e).__name__}
                 ))
                 return ModelOpinion(
                     model_id=model_id,
-                    raw_output=f"[FAILED] {str(e)}",
+                    raw_output=f"[{friendly_err}]",
                     confidence=0.0,
                     key_assertions=[],
                     execution_time_ms=round(elapsed, 2),
@@ -132,8 +138,8 @@ class MultimodelOrchestrator:
         """
         Evaluates primary model first; if confidence/verification criteria require, escalates to secondary model.
         """
-        primary_model = (models and models[0]) or settings.LLAMA_MODEL_ID
-        secondary_model = (models and len(models) > 1 and models[1]) or settings.DEEPSEEK_MODEL_ID
+        primary_model = (models and models[0]) or settings.NEMOTRON_MODEL_ID
+        secondary_model = (models and len(models) > 1 and models[1]) or settings.LAGUNA_MODEL_ID
 
         opinions: List[ModelOpinion] = []
 

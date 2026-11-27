@@ -62,6 +62,11 @@ class ShortTermMemory:
     def clear(self):
         self.items.clear()
 
+    def delete(self, item_id: str) -> bool:
+        before = len(self.items)
+        self.items = [it for it in self.items if it.id != item_id]
+        return len(self.items) < before
+
     def get_all(self) -> List[MemoryItem]:
         return list(self.items)
 
@@ -124,6 +129,13 @@ class PersistentMemoryTier:
     def clear(self):
         self._items.clear()
         self._save()
+
+    def delete(self, item_id: str) -> bool:
+        if item_id in self._items:
+            del self._items[item_id]
+            self._save()
+            return True
+        return False
 
     def get_all(self) -> List[MemoryItem]:
         return list(self._items.values())
@@ -193,6 +205,16 @@ class MemoryManager:
             self.project.clear()
         if not tier or tier.lower() in ["long_term", "longterm", "global"]:
             self.long_term.clear()
+
+    def delete_item(self, tier: str, item_id: str) -> bool:
+        t = tier.lower().strip()
+        if t in ["short_term", "shortterm"]:
+            return self.short_term.delete(item_id)
+        if t in ["project", "project_memory"]:
+            return self.project.delete(item_id)
+        if t in ["long_term", "longterm", "global"]:
+            return self.long_term.delete(item_id)
+        return False
 
     def enrich_prompt_context(self, prompt: str) -> str:
         """

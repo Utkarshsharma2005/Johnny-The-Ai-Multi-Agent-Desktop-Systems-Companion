@@ -99,3 +99,14 @@ async def clear_memory_endpoint(tier: str):
     target = None if tier.lower() == "all" else tier
     memory_manager.clear(target)
     return {"status": "success", "message": f"Cleared memory tier '{tier}'."}
+
+
+@router.delete("/item/{tier}/{item_id}")
+async def delete_memory_item(tier: str, item_id: str):
+    """Deletes a single memory entry by tier and item_id."""
+    if tier.lower() not in {"short_term", "project", "long_term"}:
+        raise HTTPException(status_code=400, detail=f"Invalid tier '{tier}'.")
+    deleted = memory_manager.delete_item(tier, item_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Memory item not found.")
+    return {"status": "deleted", "id": item_id}

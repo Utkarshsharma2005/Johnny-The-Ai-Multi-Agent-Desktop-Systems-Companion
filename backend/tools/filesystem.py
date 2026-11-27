@@ -4,6 +4,7 @@ from typing import Dict, Any
 from backend.tools.base import BaseTool
 from backend.security.permissions import SecurityLevel
 from backend.core.security import SecuritySandbox
+from backend.core.workspace import workspace_manager
 
 class ReadFileTool(BaseTool):
     def __init__(self):
@@ -24,7 +25,11 @@ class ReadFileTool(BaseTool):
         }
 
     def _run_tool(self, arguments: Dict[str, Any]) -> Any:
-        file_path = arguments["file_path"]
+        file_path = arguments.get("file_path") or arguments.get("path")
+        if not file_path:
+            raise ValueError("Missing required parameter: 'file_path'")
+        if not Path(file_path).expanduser().is_absolute() and ".." not in str(file_path):
+            file_path = workspace_manager.resolve_path(file_path)
         valid, msg, path = SecuritySandbox.validate_file_path(file_path)
         if not valid:
             raise ValueError(msg)
@@ -51,7 +56,9 @@ class ListDirTool(BaseTool):
         }
 
     def _run_tool(self, arguments: Dict[str, Any]) -> Any:
-        dir_path = arguments.get("dir_path", ".")
+        dir_path = arguments.get("dir_path") or arguments.get("path") or "."
+        if not Path(dir_path).expanduser().is_absolute() and ".." not in str(dir_path):
+            dir_path = workspace_manager.resolve_path(dir_path)
         valid, msg, target = SecuritySandbox.validate_directory_path(dir_path)
         if not valid:
             raise ValueError(msg)
@@ -101,6 +108,8 @@ class WriteFileTool(BaseTool):
         _WRITE_ALLOWED_BASE = Path.home().expanduser().resolve()
         # Resolve symlinks first so a symlink pointing outside home cannot bypass
         # the boundary check (Path.resolve follows the whole symlink chain).
+        if not Path(file_path).expanduser().is_absolute() and ".." not in str(file_path):
+            file_path = workspace_manager.resolve_path(file_path)
         raw_target = Path(file_path).expanduser()
         if raw_target.is_symlink():
             raise PermissionError(

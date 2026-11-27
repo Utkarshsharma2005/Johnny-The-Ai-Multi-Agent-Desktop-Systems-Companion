@@ -277,6 +277,10 @@ export const MultiAgentPanel: React.FC = () => {
   const [agentPrompt, setAgentPrompt] = useState('');
   const [agentReport, setAgentReport] = useState('');
   const [askingAgents, setAskingAgents] = useState(false);
+  const [deliberationData, setDeliberationData] = useState<any | null>(null);
+  const [autoExecute, setAutoExecute] = useState(true);
+  const [executingPlan, setExecutingPlan] = useState(false);
+  const [executionResult, setExecutionResult] = useState<any | null>(null);
 
   const scrollRef     = useRef<HTMLDivElement>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
@@ -385,19 +389,75 @@ export const MultiAgentPanel: React.FC = () => {
     }
   }, []);
 
+  const executeSwarmDecision = async (goalText: string, synthesis: string) => {
+    setExecutingPlan(true);
+    setExecutionResult(null);
+    try {
+      const createRes = await fetch('http://127.0.0.1:8000/api/v1/tasks/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          goal: goalText,
+          locked_requirements: { swarm_synthesis: synthesis.slice(0, 1200), autonomous: true },
+        }),
+      });
+      if (!createRes.ok) throw new Error(`Task creation failed (${createRes.status})`);
+      const task = await createRes.json();
+      setExecutionResult(task);
+
+      const execRes = await fetch(`http://127.0.0.1:8000/api/v1/tasks/${task.id}/execute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (execRes.ok) {
+        const executed = await execRes.json();
+        setExecutionResult(executed);
+      }
+    } catch (err: any) {
+      setExecutionResult({ status: 'FAILED', error: err?.message || 'Execution failed' });
+    } finally {
+      setExecutingPlan(false);
+    }
+  };
+
   const askAgents = async () => {
     const query = agentPrompt.trim();
     if (!query || askingAgents) return;
     setAskingAgents(true);
     setAgentReport('');
+    setDeliberationData(null);
+    setExecutionResult(null);
     try {
+      let token = '';
+      try {
+        const tokenRes = await fetch('http://127.0.0.1:8000/api/v1/auth/token', {
+          headers: { Origin: window.location.origin || 'http://localhost:1420' }
+        });
+        if (tokenRes.ok) {
+          const tData = await tokenRes.json();
+          token = tData.token || '';
+        }
+      } catch {}
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['X-Johnny-Token'] = token;
+
       const response = await fetch('http://127.0.0.1:8000/api/v1/orchestration/deliberate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers,
         body: JSON.stringify({ query, strategy: 'ensemble' }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
-      setAgentReport(data.synthesized_recommendation || 'Agents returned no synthesis.');
+      setDeliberationData(data);
+      const synthesis = data.synthesized_recommendation || 'Agents returned no synthesis.';
+      setAgentReport(synthesis);
+
+      // Autonomous execution when consensus is strong
+      if (autoExecute && (data.consensus_ratio ?? 1) >= 0.85) {
+        await executeSwarmDecision(query, synthesis);
+      }
     } catch (error: any) {
       setAgentReport(`Agent discussion failed: ${error?.message || 'Backend unavailable'}`);
     } finally {
@@ -467,11 +527,109 @@ export const MultiAgentPanel: React.FC = () => {
         <textarea value={agentPrompt} onChange={(e) => setAgentPrompt(e.target.value)} maxLength={8000}
           placeholder="Ask a question or enter a task for the multi-agent swarm to debate, plan, and verify…" rows={2}
           style={{ width: '100%', resize: 'vertical', borderRadius: 'var(--j-r-sm)', padding: '8px 10px', background: 'var(--j-canvas-primary)', color: 'var(--j-text-primary)', border: '1px solid var(--j-border-divider)', fontSize: 11, outline: 'none' }} />
-        <button onClick={askAgents} disabled={askingAgents || !agentPrompt.trim()}
-          style={{ justifySelf: 'end', padding: '5px 14px', borderRadius: 'var(--j-r-sm)', border: 'none', background: askingAgents ? 'var(--j-muted-element)' : 'var(--j-gradient-accent)', color: '#FFFFFF', fontSize: 10, fontWeight: 700, cursor: askingAgents ? 'wait' : 'pointer', opacity: !agentPrompt.trim() ? 0.5 : 1, boxShadow: '0 2px 10px rgba(62,123,250,0.35)' }}>
-          {askingAgents ? 'Swarm debating & planning…' : 'Start Swarm Deliberation'}
-        </button>
-        {agentReport && <pre style={{ margin: 0, maxHeight: 150, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'var(--j-font-mono)', fontSize: 10.5, lineHeight: 1.5, color: 'var(--j-text-primary)', background: 'var(--j-canvas-primary)', padding: 10, borderRadius: 'var(--j-r-sm)', border: '1px solid var(--j-border-divider)' }}>{agentReport}</pre>}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10.5, color: '#A1A1AA', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={autoExecute}
+              onChange={(e) => setAutoExecute(e.target.checked)}
+              style={{ accentColor: '#30D158' }}
+            />
+            <span>Auto-Execute consensus plan in workspace</span>
+          </label>
+          <button onClick={askAgents} disabled={askingAgents || !agentPrompt.trim()}
+            style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: askingAgents ? '#26262A' : '#FFFFFF', color: askingAgents ? '#A1A1AA' : '#0A0A0B', fontSize: 11, fontWeight: 700, cursor: askingAgents ? 'wait' : 'pointer', opacity: !agentPrompt.trim() ? 0.5 : 1 }}>
+            {askingAgents ? 'Swarm debating & planning…' : 'Start Swarm Deliberation'}
+          </button>
+        </div>
+        {deliberationData && (
+          <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {/* Consensus Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: 'var(--j-r-sm)', background: 'rgba(48,209,88,0.1)', border: '1px solid rgba(48,209,88,0.25)' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#30D158' }}>
+                🎯 Consensus Ratio: {Math.round((deliberationData.consensus_ratio || 1) * 100)}%
+              </span>
+              <span style={{ fontSize: 10, color: '#A1A1AA' }}>
+                {deliberationData.opinions?.length || 3} models debated
+              </span>
+            </div>
+
+            {/* Individual Model Opinions */}
+            {deliberationData.opinions && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 6 }}>
+                {deliberationData.opinions.map((op: any, i: number) => {
+                  const mName = op.model_id.split('/').pop();
+                  return (
+                    <div key={i} style={{ padding: 8, borderRadius: 'var(--j-r-sm)', background: 'var(--j-canvas-primary)', border: '1px solid var(--j-border-divider)', fontSize: 10.5 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <span style={{ fontWeight: 700, color: '#818cf8' }}>{mName}</span>
+                        <span style={{ color: '#6E6E73', fontSize: 9 }}>{op.execution_time_ms}ms</span>
+                      </div>
+                      <div style={{ color: 'var(--j-text-secondary)', maxHeight: 90, overflowY: 'auto', whiteSpace: 'pre-wrap', lineHeight: 1.4 }}>
+                        {op.raw_output?.slice(0, 300)}...
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Final Synthesis */}
+            <div style={{ padding: 10, borderRadius: 'var(--j-r-sm)', background: 'var(--j-canvas-primary)', border: '1px solid #323238', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: '#FF9F0A', textTransform: 'uppercase' }}>
+                  Synthesized Swarm Decision
+                </div>
+                <button
+                  onClick={() => executeSwarmDecision(agentPrompt, deliberationData.synthesized_recommendation)}
+                  disabled={executingPlan}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 6,
+                    background: '#30D158',
+                    color: '#0A0A0B',
+                    border: 'none',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    cursor: executingPlan ? 'wait' : 'pointer',
+                  }}
+                >
+                  {executingPlan ? 'Executing in Sandbox…' : '⚡ Execute Decision'}
+                </button>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--j-text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.5, maxHeight: 180, overflowY: 'auto' }}>
+                {deliberationData.synthesized_recommendation}
+              </div>
+
+              {/* Autonomous Execution Result */}
+              {executionResult && (
+                <div style={{ marginTop: 4, padding: 8, borderRadius: 6, background: '#111113', border: '1px solid #26262A' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: executionResult.status === 'COMPLETED' ? '#30D158' : '#FF9F0A' }}>
+                      DAG Execution: {executionResult.status}
+                    </span>
+                    {executionResult.steps && (
+                      <span style={{ fontSize: 9.5, color: '#A1A1AA' }}>
+                        {executionResult.steps.filter((s: any) => s.status === 'COMPLETED').length}/{executionResult.steps.length} steps done
+                      </span>
+                    )}
+                  </div>
+                  {executionResult.steps?.map((s: any, idx: number) => (
+                    <div key={idx} style={{ fontSize: 10, color: s.status === 'COMPLETED' ? '#D4D4D8' : '#A1A1AA', fontFamily: 'monospace', marginBottom: 2 }}>
+                      {s.status === 'COMPLETED' ? '✓' : '•'} Step {s.step_number}: {s.description}
+                    </div>
+                  ))}
+                  {executionResult.error && (
+                    <div style={{ fontSize: 10, color: '#FF453A', marginTop: 4 }}>{executionResult.error}</div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        {!deliberationData && agentReport && (
+          <pre style={{ margin: 0, maxHeight: 150, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'var(--j-font-mono)', fontSize: 10.5, lineHeight: 1.5, color: 'var(--j-text-primary)', background: 'var(--j-canvas-primary)', padding: 10, borderRadius: 'var(--j-r-sm)', border: '1px solid var(--j-border-divider)' }}>{agentReport}</pre>
+        )}
       </div>
 
       {/* ── Filter Chips ── */}

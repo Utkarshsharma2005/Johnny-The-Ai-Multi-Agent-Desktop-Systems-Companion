@@ -65,7 +65,12 @@ async def run_deliberation(request: DeliberateRequest, http_request: Request):
             image_path=safe_image_path,
         )
         for opinion in report.opinions:
-            agent_bus.publish_thought(agent=opinion.model_id, content=opinion.raw_output[:1200])
+            short_name = opinion.model_id.split("/")[-1]
+            agent_bus.publish_thought(
+                agent=short_name,
+                content=opinion.raw_output[:1200],
+                metadata={"model": opinion.model_id, "confidence": opinion.confidence}
+            )
         agent_bus.publish_decision(agent="orchestrator", content=report.synthesized_recommendation[:1200],
                                    metadata={"session_id": report.session_id, "consensus_ratio": report.consensus_ratio})
         return report

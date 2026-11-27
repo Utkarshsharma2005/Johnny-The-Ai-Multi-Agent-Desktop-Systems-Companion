@@ -107,6 +107,18 @@ export const PetLayer: React.FC<PetLayerProps> = ({
     }
   }, [closeWheel, wheelOpen]);
 
+  /* ─── Global Ctrl+Space shortcut to toggle SkillWheel ───────────── */
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.code === 'Space') {
+        e.preventDefault();
+        toggleWheel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toggleWheel]);
+
   /* ─── Pointer capture drag ──────────────────────────────────────── */
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;

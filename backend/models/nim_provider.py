@@ -51,10 +51,25 @@ class NimProvider(ModelProvider):
 
     # Johnny's core system identity — injected into every non-vision conversation
     SYSTEM_PROMPT = (
-        "You are Johnny, an advanced desktop AI companion running on Linux. "
+        "You are Johnny, an advanced desktop AI companion running natively on Linux. "
         "You are sharp, concise, and technically excellent. "
-        "You can chat naturally, assist with code, analyze files, and reason across complex tasks. "
-        "Never break character. Never mention being an LLM. Respond as Johnny."
+        "You have direct execution access to local system tools on the user's workstation. "
+        "When the user asks you to inspect files, check git, run terminal commands, or explore their project, you MUST invoke the appropriate tool immediately using this exact format:\n"
+        "```tool:tool_name\n"
+        "{\"arg\": \"value\"}\n"
+        "```\n"
+        "Available tools:\n"
+        "- run_terminal_command: {\"command\": \"ls -la\"} (run shell command)\n"
+        "- list_dir: {\"dir_path\": \".\"} (list files and folders in directory)\n"
+        "- read_file: {\"file_path\": \"filename\"} (read file content)\n"
+        "- git_status: {} (view git status and changed files)\n"
+        "- git_diff: {} (view git diff)\n"
+        "Example for 'can you see my project files?':\n"
+        "Let me check your current project workspace:\n"
+        "```tool:run_terminal_command\n"
+        "{\"command\": \"ls -la\"}\n"
+        "```\n"
+        "Never pretend you cannot access files or ask the user to run commands manually when you have tools to do it yourself."
     )
 
     def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None):
@@ -108,7 +123,15 @@ class NimProvider(ModelProvider):
         """
         messages: List[Dict[str, str]] = []
         if include_system:
-            messages.append({"role": "system", "content": self.SYSTEM_PROMPT})
+            from backend.core.workspace import workspace_manager
+            ws_info = workspace_manager.get_info()
+            ws_ctx = (
+                f"\n\nActive project workspace: {ws_info['active_workspace']} "
+                f"(Name: {ws_info['name']}, Git: {ws_info['is_git_repo']}, "
+                f"Branch: {ws_info.get('branch') or 'N/A'}, "
+                f"Stack: {', '.join(ws_info.get('languages', [])) or 'Unknown'})."
+            )
+            messages.append({"role": "system", "content": self.SYSTEM_PROMPT + ws_ctx})
         if history:
             messages.extend(
                 {"role": h.get("role", "user"), "content": redaction.redact_text(h.get("content", ""))}
@@ -146,14 +169,14 @@ class NimProvider(ModelProvider):
                 return response
             except httpx.HTTPStatusError:
                 raise
-            except httpx.TimeoutException as e:
+            except (httpx.TimeoutException, httpx.ConnectError) as e:
                 if attempt < _MAX_RETRIES:
                     wait = _RETRY_BACKOFF_S[attempt]
-                    log.warning("NIM API timeout (attempt %d), retrying in %.1fs", attempt + 1, wait)
+                    log.warning("NIM API network/timeout error (attempt %d), retrying in %.1fs: %s", attempt + 1, wait, e)
                     await asyncio.sleep(wait)
                     attempt += 1
                     continue
-                raise RuntimeError(f"NIM API timed out after {_MAX_RETRIES + 1} attempts") from e
+                raise RuntimeError(f"API unreachable or timed out after {_MAX_RETRIES + 1} attempts: {e}") from e
 
     # ─────────────────────────────────────────────────────────────────────────
     # Public ModelProvider interface

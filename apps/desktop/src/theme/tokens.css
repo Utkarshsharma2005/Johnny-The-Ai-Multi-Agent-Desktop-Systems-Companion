@@ -11,92 +11,97 @@
  */
 
 :root {
-  /* ─── 25+ Year Principal Design Palette ──────────────────────── */
-  --j-canvas-primary:   #0B0F17;
-  --j-surface-elevated: #141923;
-  --j-border-divider:   #222937;
-  --j-muted-element:    #2E3747;
-  --j-text-primary:     #F4F6F9;
-  --j-text-secondary:   #8A94A6;
-  --j-accent-functional:#3E7BFA;
+  /* ─── Cursor + Antigravity + GitHub Solid Theme ────────────────── */
+  --j-bg-void:          #0A0A0B;   /* Base desktop/window background */
+  --j-bg-base:          #0A0A0B;   /* Main console background        */
+  --j-bg-sidebar:       #111113;   /* Left sidebar                   */
+  --j-bg-card:          #17171A;   /* Cards, messages, containers    */
+  --j-bg-elevated:      #17171A;   /* Elevated panels                */
+  --j-bg-float:         #202024;   /* Hover / selected row           */
+  --j-bg-tooltip:       #17171A;   /* Tooltip background             */
 
-  /* ─── Surface Hierarchy ──────────────────────────────────────── */
-  --j-bg-void:       #0B0F17;   /* base window background    */
-  --j-bg-base:       #0B0F17;   /* main panel background     */
-  --j-bg-elevated:   #141923;   /* card / sub-panel          */
-  --j-bg-float:      #1a212e;   /* hovered / selected row    */
-  --j-bg-tooltip:    #222937;   /* tooltip / popover         */
-
-  /* ─── Glass / blur surfaces ──────────────────────────────────── */
-  --j-glass-bg:      rgba(20, 25, 35, 0.94);
-  --j-glass-border:  #222937;
-  --j-glass-blur:    blur(24px) saturate(1.35);
-
-  /* ─── Accent (primary functional interactive color) ──────────── */
-  --j-accent:         #3E7BFA;
-  --j-accent-bright:  #5B91FF;
-  --j-accent-dim:     #2B61D1;
-  --j-accent-soft:    rgba(62, 123, 250, 0.16);
-  --j-accent-glow:    rgba(62, 123, 250, 0.40);
-  --j-on-accent:      #FFFFFF;
-
-  /* ─── Semantic Status Colors ──────────────────────────────────── */
-  --j-green:          #10B981;
-  --j-green-soft:     rgba(16, 185, 129, 0.16);
-  --j-amber:          #F59E0B;
-  --j-amber-soft:     rgba(245, 158, 11, 0.16);
-  --j-red:            #EF4444;
-  --j-red-soft:       rgba(239, 68, 68, 0.16);
-  --j-blue:           #3E7BFA;
-  --j-blue-soft:      rgba(62, 123, 250, 0.16);
-  --j-purple:         #8B5CF6;
-  --j-purple-soft:    rgba(139, 92, 246, 0.16);
-  --j-cyan:           #06B6D4;
-  --j-cyan-soft:      rgba(6, 182, 212, 0.16);
+  /* ─── Borders (Solid 1px #26262A) ──────────────────────────────── */
+  --j-border:           #26262A;
+  --j-border-divider:   #26262A;
+  --j-border-bright:    #323238;
 
   /* ─── Text Hierarchy ──────────────────────────────────────────── */
-  --j-text:           #F4F6F9;   /* primary body text        */
-  --j-text-sub:       #8A94A6;   /* secondary / muted        */
-  --j-text-dim:       #64748B;   /* placeholder / disabled   */
-  --j-text-faint:     #475569;   /* very subtle labels       */
+  --j-text:             #F4F4F5;   /* Primary body text              */
+  --j-text-primary:     #F4F4F5;   /* Text Primary #F4F4F5           */
+  --j-text-secondary:   #A1A1AA;   /* Text Secondary #A1A1AA         */
+  --j-text-muted:       #6E6E73;   /* Text Muted #6E6E73             */
+  --j-text-sub:         #A1A1AA;
+  --j-text-dim:         #6E6E73;
+  --j-text-faint:       #52525B;
 
-  /* ─── Border / Dividers ───────────────────────────────────────── */
-  --j-border:         #222937;
-  --j-border-bright:  #2E3747;
+  /* ─── Functional Accents (Solid only, NO gradient, NO neon) ──── */
+  --j-accent-white:     #FFFFFF;   /* Accent White for primary btn   */
+  --j-accent:           #FFFFFF;
+  --j-accent-bright:    #FFFFFF;
+  --j-accent-dim:       #E4E4E7;
+  --j-accent-soft:      #202024;
+  --j-accent-glow:      transparent;
+  --j-on-accent:        #0A0A0B;   /* Black text on white accent     */
+
+  /* ─── Semantic Status Colors ──────────────────────────────────── */
+  --j-success:          #30D158;
+  --j-green:            #30D158;
+  --j-green-soft:       rgba(48, 209, 88, 0.12);
+  --j-warning:          #FF9F0A;
+  --j-amber:            #FF9F0A;
+  --j-amber-soft:       rgba(255, 159, 10, 0.12);
+  --j-danger:           #FF453A;
+  --j-red:              #FF453A;
+  --j-red-soft:         rgba(255, 69, 58, 0.12);
+  --j-blue:             #A1A1AA;
+  --j-blue-soft:        #202024;
+  --j-purple:           #A1A1AA;
+  --j-purple-soft:      #202024;
+  --j-cyan:             #A1A1AA;
+  --j-cyan-soft:        #202024;
 
   /* ─── Radius ──────────────────────────────────────────────────── */
   --j-r-xs:    4px;
   --j-r-sm:    8px;
-  --j-r-md:    12px;
-  --j-r-lg:    18px;
-  --j-r-xl:    24px;
+  --j-r-md:    12px;   /* Standard radius 12px */
+  --j-r-lg:    12px;
+  --j-r-xl:    12px;
   --j-r-full:  9999px;
 
-  /* ─── Gradients & Visual Polish ────────────────────────────────── */
-  --j-gradient-accent:  linear-gradient(135deg, #3E7BFA 0%, #1E50C2 100%);
-  --j-gradient-surface: linear-gradient(180deg, rgba(20, 25, 35, 0.95) 0%, rgba(11, 15, 23, 0.98) 100%);
-  --j-gradient-hover:   linear-gradient(180deg, rgba(46, 55, 71, 0.35) 0%, rgba(34, 41, 55, 0.20) 100%);
-  --j-panel-highlight:  inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+  /* ─── Solid Surfaces (NO gradient, NO glassmorphism) ──────────── */
+  --j-glass-bg:         #0A0A0B;
+  --j-glass-border:     #26262A;
+  --j-glass-blur:       none;
+  --j-gradient-accent:  #FFFFFF;
+  --j-gradient-surface: #0A0A0B;
+  --j-gradient-hover:   #202024;
+  --j-panel-highlight:  none;
 
-  /* ─── Shadows ─────────────────────────────────────────────────── */
-  --j-shadow-sm:   0 2px 8px  rgba(0, 0, 0, 0.40);
-  --j-shadow-md:   0 6px 20px rgba(0, 0, 0, 0.55);
-  --j-shadow-lg:   0 20px 50px rgba(0, 0, 0, 0.75);
-  --j-shadow-premium: 0 24px 64px -12px rgba(0, 0, 0, 0.80), 0 0 0 1px #222937, 0 0 48px rgba(62, 123, 250, 0.08);
-  --j-shadow-glow: 0 0 24px var(--j-accent-glow);
+  /* ─── Shadows (Subtle, clean, no blue neon) ───────────────────── */
+  --j-shadow-sm:   0 1px 3px rgba(0, 0, 0, 0.50);
+  --j-shadow-md:   0 4px 12px rgba(0, 0, 0, 0.60);
+  --j-shadow-lg:   0 12px 32px rgba(0, 0, 0, 0.75);
+  --j-shadow-premium: 0 16px 40px rgba(0, 0, 0, 0.85);
+  --j-shadow-glow: none;
 
-  /* ─── Animation ───────────────────────────────────────────────── */
+  /* ─── Animation (120ms hover, 0.98 press scale) ───────────────── */
   --j-dur-fast:   120ms;
-  --j-dur-base:   200ms;
-  --j-dur-slow:   350ms;
-  --j-ease:       cubic-bezier(0.22, 1, 0.36, 1);
-  --j-spring:     cubic-bezier(0.34, 1.56, 0.64, 1);
+  --j-dur-base:   180ms;
+  --j-dur-slow:   280ms;
+  --j-ease:       cubic-bezier(0.16, 1, 0.3, 1);
+  --j-spring:     cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* ─── Typography ──────────────────────────────────────────────── */
-  --j-font:       'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --j-font-mono:  'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
-  --j-font-size-base: 13px;
-  --j-line-height: 1.5;
+  /* ─── Typography: Inter Only ──────────────────────────────────── */
+  --j-font:       'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --j-font-mono:  'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  --j-font-size-base: 15px;
+  --j-line-height: 1.55;
+
+  /* ─── 8pt Grid Spacing ────────────────────────────────────────── */
+  --j-space-1:     8px;
+  --j-space-2:     16px;
+  --j-space-3:     24px;
+  --j-space-4:     32px;
 
   /* ─── Z-index ladder ──────────────────────────────────────────── */
   --j-z-pet:      1;

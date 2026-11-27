@@ -153,7 +153,14 @@ export class Director {
       this._schedule(now);
     }
 
-    this.rafId = requestAnimationFrame(this._loop);
+    if (isIdle) {
+      // Idle / sleeping: throttle rAF loop to ~120ms to keep CPU/GPU < 2% and reduce thermal load
+      setTimeout(() => {
+        if (this._running) this.rafId = requestAnimationFrame(this._loop);
+      }, 120);
+    } else {
+      this.rafId = requestAnimationFrame(this._loop);
+    }
   };
 
   private _schedule(now: number): void {

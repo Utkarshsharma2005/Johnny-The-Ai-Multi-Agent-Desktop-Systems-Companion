@@ -33,6 +33,9 @@ from backend.api.browser import router as browser_router
 from backend.api.agent_bus import router as agent_bus_router
 from backend.api.auth import router as auth_router
 from backend.api.system import router as system_router
+from backend.api.credentials import router as credentials_router
+from backend.api.workspace import router as workspace_router
+from backend.api.review import router as review_router
 
 # ─── First-run key setup (safe, non-blocking) ──────────────────────────────────
 # Interactive prompts NEVER run inside the event loop — they'd swallow Ctrl+C
@@ -90,6 +93,11 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 # Register API Routers
+@app.get("/health", tags=["Health"])
+async def root_health():
+    from backend.api.health import health_check
+    return await health_check()
+
 app.include_router(health_router)
 app.include_router(chat_router)
 app.include_router(image_router)
@@ -105,6 +113,9 @@ app.include_router(browser_router)
 app.include_router(agent_bus_router)
 app.include_router(auth_router)
 app.include_router(system_router)
+app.include_router(credentials_router)
+app.include_router(workspace_router)
+app.include_router(review_router)
 
 if __name__ == "__main__":
     # SECURITY/UX: the interactive key wizard runs in this plain CLI context

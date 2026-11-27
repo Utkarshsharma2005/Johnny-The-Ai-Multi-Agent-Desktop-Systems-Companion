@@ -105,32 +105,96 @@ class AgentEventBus:
         for q in list(self._subscribers):
             await q.put(event)
 
-    def publish_thought(self, agent: str, content: str, target: str = "", severity: str = "info") -> AgentEvent:
-        ev = AgentEvent(type=EventType.AGENT_THOUGHT, agent=agent, target=target, content=content, severity=severity)
+    def publish_thought(
+        self,
+        agent: str,
+        content: str = "",
+        target: str = "",
+        severity: str = "info",
+        metadata: Optional[Dict[str, Any]] = None,
+        thought: Optional[str] = None,
+        confidence: Optional[float] = None,
+        **kwargs: Any,
+    ) -> AgentEvent:
+        final_content = content or thought or ""
+        meta = dict(metadata or {})
+        if confidence is not None:
+            meta["confidence"] = confidence
+        if kwargs:
+            meta.update(kwargs)
+        ev = AgentEvent(type=EventType.AGENT_THOUGHT, agent=agent, target=target, content=final_content, severity=severity, metadata=meta)
         self.publish(ev)
         return ev
 
-    def publish_decision(self, agent: str, content: str, metadata: Optional[Dict] = None) -> AgentEvent:
-        ev = AgentEvent(type=EventType.AGENT_DECISION, agent=agent, content=content, metadata=metadata or {})
+    def publish_decision(
+        self,
+        agent: str,
+        content: str,
+        metadata: Optional[Dict[str, Any]] = None,
+        target: str = "",
+        severity: str = "info",
+        **kwargs: Any,
+    ) -> AgentEvent:
+        meta = dict(metadata or {})
+        if kwargs:
+            meta.update(kwargs)
+        ev = AgentEvent(type=EventType.AGENT_DECISION, agent=agent, target=target, content=content, metadata=meta, severity=severity)
         self.publish(ev)
         return ev
 
-    def publish_debate(self, agent: str, target: str, content: str, severity: str = "warn") -> AgentEvent:
-        ev = AgentEvent(type=EventType.AGENT_DEBATE, agent=agent, target=target, content=content, severity=severity)
+    def publish_debate(
+        self,
+        agent: str,
+        target: str,
+        content: str,
+        severity: str = "warn",
+        metadata: Optional[Dict[str, Any]] = None,
+        **kwargs: Any,
+    ) -> AgentEvent:
+        meta = dict(metadata or {})
+        if kwargs:
+            meta.update(kwargs)
+        ev = AgentEvent(type=EventType.AGENT_DEBATE, agent=agent, target=target, content=content, severity=severity, metadata=meta)
         self.publish(ev)
         return ev
 
-    def publish_action(self, agent: str, action: str, metadata: Optional[Dict] = None) -> AgentEvent:
-        ev = AgentEvent(type=EventType.AGENT_ACTION, agent=agent, content=action, metadata=metadata or {})
+    def publish_action(
+        self,
+        agent: str,
+        action: str,
+        metadata: Optional[Dict[str, Any]] = None,
+        target: str = "",
+        severity: str = "info",
+        **kwargs: Any,
+    ) -> AgentEvent:
+        meta = dict(metadata or {})
+        if kwargs:
+            meta.update(kwargs)
+        ev = AgentEvent(type=EventType.AGENT_ACTION, agent=agent, target=target, content=action, metadata=meta, severity=severity)
         self.publish(ev)
         return ev
 
-    def publish_result(self, agent: str, content: str, success: bool = True) -> AgentEvent:
+    def publish_result(
+        self,
+        agent: str,
+        content: str,
+        success: bool = True,
+        metadata: Optional[Dict[str, Any]] = None,
+        target: str = "",
+        severity: Optional[str] = None,
+        **kwargs: Any,
+    ) -> AgentEvent:
+        meta = dict(metadata or {})
+        if kwargs:
+            meta.update(kwargs)
+        sev = severity or ("info" if success else "warn")
         ev = AgentEvent(
             type=EventType.AGENT_RESULT,
             agent=agent,
+            target=target,
             content=content,
-            severity="info" if success else "warn"
+            metadata=meta,
+            severity=sev,
         )
         self.publish(ev)
         return ev

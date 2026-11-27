@@ -30,7 +30,6 @@ backend/logs/
 .vscode/
 .idea/
 .DS_Store
-docs/
 logs/
 backend/.johnny/credentials
 backend/.env*

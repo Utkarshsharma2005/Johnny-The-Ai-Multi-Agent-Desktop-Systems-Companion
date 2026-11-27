@@ -1,10 +1,30 @@
 import { useState, useCallback, useRef } from 'react';
 
+export interface AdaptiveFusionMeta {
+  tier: string;
+  complexity: number;
+  savings_pct: number;
+  reason: string;
+  model_label: string;
+}
+
 export interface TelemetryData {
   routing_ms: number;
   model_ms: number;
   tool_ms?: number;
   total_ms: number;
+  adaptive_fusion?: AdaptiveFusionMeta;
+  tokens_in?: number;
+  tokens_out?: number;
+  total_tokens?: number;
+}
+
+export interface ToolExecutionItem {
+  tool: string;
+  arguments: Record<string, any>;
+  success: boolean;
+  result: any;
+  latency_ms: number;
 }
 
 export interface ChatMessage {
@@ -15,6 +35,10 @@ export interface ChatMessage {
   modelUsed?: string;
   telemetry?: TelemetryData;
   isStreaming?: boolean;
+  tokens?: number;
+  thought?: string;
+  error?: boolean;
+  toolExecutions?: ToolExecutionItem[];
 }
 
 export interface ScreenState {
@@ -115,6 +139,7 @@ export interface BrowserStatusState {
 }
 
 export interface MemoryItem {
+  id?: string;
   key: string;
   value: string;
   tier: 'short_term' | 'project' | 'long_term';
@@ -125,14 +150,15 @@ export interface MemoryItem {
 const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
 
 export function useJohnnyApi() {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      sender: 'johnny',
-      text: "Woof! I'm Johnny, your desktop AI companion. How can I help you today?",
-      timestamp: new Date().toLocaleTimeString()
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [todayTokens, setTodayTokens] = useState<number>(() => {
+    try {
+      const stored = localStorage.getItem('johnny_today_tokens');
+      return stored ? parseInt(stored, 10) || 0 : 0;
+    } catch {
+      return 0;
     }
-  ]);
+  });
   const [isProcessing, setIsProcessing] = useState(false);
   const [latestTelemetry, setLatestTelemetry] = useState<TelemetryData | null>(null);
   const [screenState, setScreenState] = useState<ScreenState | null>(null);
@@ -490,7 +516,7 @@ export function useJohnnyApi() {
   }, [screenState, fetchScreenState]);
 
   // --- Chat Stream & Vision APIs ---
-  const sendMessage = useCallback(async (prompt: string, imagePath?: string) => {
+  const sendMessage = useCallback(async (prompt: string, imagePath?: string, modelId?: string) => {
     if (!prompt.trim() && !imagePath) return;
 
     const userMessageId = `user-${Date.now()}`;
@@ -564,12 +590,23 @@ export function useJohnnyApi() {
             content: m.text
           }));
 
+        const cleanToolSyntax = (raw: string) => {
+          return raw.replace(/```tool:[a-zA-Z0-9_-]+\s*\n[\s\S]*?```/g, '').trim();
+        };
+
+        const toolExecutionsList: ToolExecutionItem[] = [];
+
         try {
           // Primary: SSE streaming endpoint with interrupt signal support
           const response = await fetch(`${API_BASE_URL}/chat/stream`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt, stream: true, history: historyPayload }),
+            body: JSON.stringify({
+              prompt,
+              stream: true,
+              history: historyPayload,
+              model_id: modelId && modelId !== 'auto' ? modelId : undefined
+            }),
             signal: controller.signal
           });
 
@@ -591,8 +628,10 @@ export function useJohnnyApi() {
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let accumulatedText = '';
-          let modelUsed = 'meta/llama-3.3-70b-instruct';
+          let accumulatedThought = '';
+          let modelUsed = 'nvidia/nemotron-3-ultra-550b-a55b';
           let telemetryResult: TelemetryData | undefined;
+          let tokensCounted = 0;
           let buffer = '';
 
           while (true) {
@@ -611,25 +650,59 @@ export function useJohnnyApi() {
                 const parsed = JSON.parse(dataContent);
                 if (parsed.type === 'token') {
                   accumulatedText += parsed.token;
+                  tokensCounted += 1;
+                  const displayText = cleanToolSyntax(accumulatedText);
                   if (ownsController()) {
                     setMessages((prev) =>
                       prev.map((msg) =>
-                        msg.id === johnnyMessageId ? { ...msg, text: accumulatedText } : msg
+                        msg.id === johnnyMessageId
+                          ? { ...msg, text: displayText || accumulatedText, thought: accumulatedThought }
+                          : msg
+                      )
+                    );
+                  }
+                } else if (parsed.type === 'tool_execution') {
+                  toolExecutionsList.push({
+                    tool: parsed.tool,
+                    arguments: parsed.arguments,
+                    success: parsed.success,
+                    result: parsed.result,
+                    latency_ms: parsed.latency_ms
+                  });
+                  if (ownsController()) {
+                    setMessages((prev) =>
+                      prev.map((msg) =>
+                        msg.id === johnnyMessageId
+                          ? { ...msg, toolExecutions: [...toolExecutionsList] }
+                          : msg
                       )
                     );
                   }
                 } else if (parsed.type === 'thought') {
-                  if (!accumulatedText && ownsController()) {
+                  accumulatedThought += parsed.token;
+                  if (ownsController()) {
                     setMessages((prev) =>
                       prev.map((msg) =>
-                        msg.id === johnnyMessageId ? { ...msg, text: 'Thinking...' } : msg
+                        msg.id === johnnyMessageId
+                          ? { ...msg, thought: accumulatedThought }
+                          : msg
                       )
                     );
                   }
                 } else if (parsed.type === 'telemetry') {
                   modelUsed = parsed.model_used || modelUsed;
                   telemetryResult = parsed.telemetry;
+                  if (parsed.adaptive_fusion && telemetryResult) {
+                    telemetryResult.adaptive_fusion = parsed.adaptive_fusion;
+                  }
+                  const finalTokens = parsed.total_tokens || parsed.tokens_yielded || tokensCounted;
+                  tokensCounted = finalTokens;
                   if (telemetryResult && ownsController()) setLatestTelemetry(telemetryResult);
+                  setTodayTokens((prev) => {
+                    const next = prev + finalTokens;
+                    try { localStorage.setItem('johnny_today_tokens', String(next)); } catch {}
+                    return next;
+                  });
                 } else if (parsed.type === 'error') {
                   accumulatedText += parsed.token || '';
                 }
@@ -637,7 +710,8 @@ export function useJohnnyApi() {
             }
           }
 
-          if (!accumulatedText.trim() && !controller.signal.aborted) {
+          const finalCleaned = cleanToolSyntax(accumulatedText);
+          if (!finalCleaned && !accumulatedText.trim() && toolExecutionsList.length === 0 && !controller.signal.aborted) {
             throw new Error('Streaming produced no output — falling back to /generate');
           }
 
@@ -645,7 +719,16 @@ export function useJohnnyApi() {
             setMessages((prev) =>
               prev.map((msg) =>
                 msg.id === johnnyMessageId
-                  ? { ...msg, text: accumulatedText, modelUsed, telemetry: telemetryResult, isStreaming: false }
+                  ? {
+                      ...msg,
+                      text: finalCleaned || accumulatedText,
+                      thought: accumulatedThought,
+                      modelUsed,
+                      telemetry: telemetryResult,
+                      tokens: tokensCounted,
+                      toolExecutions: toolExecutionsList.length > 0 ? toolExecutionsList : undefined,
+                      isStreaming: false
+                    }
                   : msg
               )
             );
@@ -669,22 +752,36 @@ export function useJohnnyApi() {
           const fallbackRes = await fetch(`${API_BASE_URL}/chat/generate`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt, stream: false, history: historyPayload }),
+            body: JSON.stringify({
+              prompt,
+              stream: false,
+              history: historyPayload,
+              model_id: modelId && modelId !== 'auto' ? modelId : undefined
+            }),
             signal: controller.signal
           });
           const fallbackData = await fallbackRes.json();
           if (!fallbackRes.ok) {
             throw new Error(fallbackData.detail || `Backend error ${fallbackRes.status}`);
           }
+          const generatedText = cleanToolSyntax(fallbackData.response || fallbackData.reply || '');
+          const fallbackTokens = fallbackData.telemetry?.total_tokens || Math.max(1, Math.round(generatedText.length / 4));
+          setTodayTokens((prev) => {
+            const next = prev + fallbackTokens;
+            try { localStorage.setItem('johnny_today_tokens', String(next)); } catch {}
+            return next;
+          });
           if (ownsController()) {
             setMessages((prev) =>
               prev.map((msg) =>
                 msg.id === johnnyMessageId
                   ? {
                       ...msg,
-                      text: fallbackData.response || fallbackData.reply || '(empty response)',
-                      modelUsed: fallbackData.model_used || 'unknown',
+                      text: generatedText || fallbackData.response || fallbackData.reply || '(empty response)',
+                      modelUsed: fallbackData.model_used || 'nvidia/nemotron-3-ultra-550b-a55b',
                       telemetry: fallbackData.telemetry,
+                      tokens: fallbackTokens,
+                      toolExecutions: fallbackData.tool_executions || undefined,
                       isStreaming: false
                     }
                   : msg
@@ -713,7 +810,8 @@ export function useJohnnyApi() {
             msg.id === johnnyMessageId
               ? {
                   ...msg,
-                  text: `❌ ${err.message || 'Failed to reach backend. Is python backend running on http://127.0.0.1:8000?'}`,
+                  text: '⚠️ Johnny could not connect to the backend service. Please check that the server is running on http://127.0.0.1:8000.',
+                  error: true,
                   isStreaming: false
                 }
               : msg
@@ -763,6 +861,8 @@ export function useJohnnyApi() {
     queryMemory,
     recordMemory,
     clearMemoryTier,
-    stopGenerating
+    stopGenerating,
+    todayTokens,
+    setTodayTokens
   };
 }

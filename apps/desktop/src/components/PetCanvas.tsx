@@ -34,11 +34,15 @@ export const PetCanvas: React.FC<PetCanvasProps> = ({ state, onClick, statusMess
     return () => { mounted = false; };
   }, []);
 
-  // Simple frame timer for pixel animation
+  // Simple frame timer for pixel animation (throttled, only runs if custom sprite missing)
   useEffect(() => {
-    const timer = setInterval(() => setFrame(f => (f + 1) % 100), 110);
+    if (customPetSrc) return;
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setFrame(f => (f + 1) % 100);
+    }, 250);
     return () => clearInterval(timer);
-  }, []);
+  }, [customPetSrc]);
 
   // Canvas drawing (fallback when no custom image)
   useEffect(() => {
