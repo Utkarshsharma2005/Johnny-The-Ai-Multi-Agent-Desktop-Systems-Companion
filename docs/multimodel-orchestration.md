@@ -22,7 +22,7 @@ Johnny V0.6 introduces multi-model deliberation strategies and a structured evid
 
 ## 🔍 Evidence Merging Engine
 
-* **`EvidenceMerger`** ([backend/core/evidence_merger.py](file:///home/anshu-04/Projects/johnny/backend/core/evidence_merger.py)):
+* **`EvidenceMerger`** ([backend/core/evidence_merger.py](../backend/core/evidence_merger.py)):
   * `ModelOpinion`: Captures individual model output, confidence score, and assertions.
   * `EvidenceItem`: Normalizes claims and flags agreement status (`CONSENSUS`, `PARTIAL_AGREEMENT`, `CONFLICT`).
   * `MergedEvidenceReport`: Computes overall consensus ratio ($0.0$ to $1.0$), highlights points of contradiction, and provides a unified recommendation.

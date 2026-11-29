@@ -210,10 +210,6 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
           setHoveredIdx(next);
           return next;
         });
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        playWheelSound('select');
-        onAction(INNER_BUTTONS[activeIdx].primaryAction);
       }
     };
 
@@ -504,6 +500,10 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
                 setHoveredIdx(idx);
                 setActiveIdx(idx);
                 playWheelSound('hover');
+              }}
+              onFocus={() => {
+                setHoveredIdx(idx);
+                setActiveIdx(idx);
               }}
               onClick={() => {
                 playWheelSound('select');

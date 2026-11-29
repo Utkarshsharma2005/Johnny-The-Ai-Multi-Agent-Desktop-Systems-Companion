@@ -64,6 +64,7 @@ const CodeBlockWithActions: React.FC<{
 }> = ({ lang, code, isAssistant, executeTool }) => {
   const isShell = SHELL_LANGS.has(lang);
   const [running, setRunning] = useState(false);
+  const [denying, setDenying] = useState(false);
   const [result, setResult] = useState<any | null>(null);
   const [pendingApproval, setPendingApproval] = useState<any | null>(null);
   const [fileName, setFileName] = useState(DEFAULT_FILENAMES[lang] || `snippet.${lang || 'txt'}`);
@@ -103,14 +104,18 @@ const CodeBlockWithActions: React.FC<{
   };
 
   const handleApproveAndRun = async () => {
-    if (!pendingApproval?.id) return;
+    if (!pendingApproval?.id || running || denying) return;
     setRunning(true);
     try {
-      await fetch(`http://127.0.0.1:8000/api/v1/agent-bus/permissions/${pendingApproval.id}`, {
+      const permRes = await fetch(`http://127.0.0.1:8000/api/v1/agent-bus/permissions/${pendingApproval.id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ approved: true }),
       });
+      if (!permRes.ok) {
+        const permData = await permRes.json().catch(() => ({}));
+        throw new Error(permData.detail || `Permission grant failed (${permRes.status})`);
+      }
       await handleRunCommand(true, pendingApproval.id);
     } catch (e: any) {
       setResult({ success: false, error: e?.message || 'Approval failed' });
@@ -284,14 +289,34 @@ const CodeBlockWithActions: React.FC<{
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
-              onClick={() => setPendingApproval(null)}
+              onClick={async () => {
+                if (denying || running || !pendingApproval?.id) return;
+                setDenying(true);
+                try {
+                  const res = await fetch(`http://127.0.0.1:8000/api/v1/agent-bus/permissions/${pendingApproval.id}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ approved: false }),
+                  });
+                  if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.detail || `Denial failed (${res.status})`);
+                  }
+                  setPendingApproval(null);
+                } catch (e: any) {
+                  setResult({ success: false, error: e?.message || 'Denial failed' });
+                } finally {
+                  setDenying(false);
+                }
+              }}
+              disabled={denying || running}
               style={{
                 padding: '3px 8px',
                 borderRadius: 4,
                 background: 'transparent',
                 border: '1px solid #26262A',
                 color: '#A1A1AA',
-                cursor: 'pointer',
+                cursor: denying || running ? 'not-allowed' : 'pointer',
                 fontSize: 11,
               }}
             >
@@ -299,6 +324,7 @@ const CodeBlockWithActions: React.FC<{
             </button>
             <button
               onClick={handleApproveAndRun}
+              disabled={running || denying}
               style={{
                 padding: '3px 10px',
                 borderRadius: 4,
@@ -306,7 +332,7 @@ const CodeBlockWithActions: React.FC<{
                 color: '#0A0A0B',
                 border: 'none',
                 fontWeight: 700,
-                cursor: 'pointer',
+                cursor: running || denying ? 'not-allowed' : 'pointer',
                 fontSize: 11,
               }}
             >
@@ -347,7 +373,9 @@ const CodeBlockWithActions: React.FC<{
               overflowY: 'auto',
             }}
           >
-            {result.output || result.error || JSON.stringify(result)}
+            {(typeof result.output === 'object' && result.output !== null
+              ? JSON.stringify(result.output, null, 2)
+              : result.output) || result.error || JSON.stringify(result)}
           </pre>
         </div>
       )}

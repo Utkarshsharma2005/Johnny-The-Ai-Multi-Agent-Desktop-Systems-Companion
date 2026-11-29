@@ -62,10 +62,10 @@ Johnny addresses the fundamental friction modern software engineers, researchers
 1. **Risk-Tiered Tool Classification**:
    - **Tier 1 (Safe / Read-Only)**: `fs.read_file`, `git.status`, `git.diff`, `memory.query`, `screen.capture` ➔ Auto-approved.
    - **Tier 2 (Mutating / Reversible)**: `fs.write_file` (within workspace), `git.commit`, `browser.navigate` ➔ Soft confirmation / batch approval.
-   - **Tier 3 (High-Risk / Non-Reversible)**: `terminal.execute` (shell scripts, `rm`, package installs, network calls) ➔ Hard approval modal with human-readable diff and risk scorecard.
+   - **Tier 3 (High-Risk / Non-Reversible)**: `terminal.execute` (shell scripts, `rm`, package installs, network calls) ➔ Hard approval modal with human-readable diff and risk scorecard (note: catastrophic commands such as `rm -rf /` and `rm -rf *` are absolutely denied before the approval gate).
 2. **Interactive Approval Overlay**:
    - When Tier 3 action is proposed:
-     - Floating HUD prompt surfaces: *"Johnny wants to run: `npm install lodash`. Allow once / Deny / Allow session?"*
+     - Floating HUD prompt surfaces: *"Johnny wants to run: `npm install lodash`. Allow once / Deny?"*
      - Full parameter transparency: working directory, command string, estimated impact.
 3. **Hardened Filesystem & Process Jail**:
    - Enforce workspace path normalization with symlink resolution check (`realpath`).
@@ -93,7 +93,7 @@ Johnny addresses the fundamental friction modern software engineers, researchers
 1. **Three-Tier Memory Architecture**:
    - **Working Memory**: In-memory ring buffer of the active task trajectory.
    - **Project Memory**: Local SQLite / JSON storage under `.johnny/memory/` per repository.
-   - **Global Memory**: Persistent cross-project knowledge stored at `~/.johnny/knowledge/`.
+   - **Global Memory**: Persistent cross-project knowledge stored at `~/.johnny/memory/global.json`.
 2. **Semantic Search**:
    - Local embedding model (e.g. `nomic-embed-text` or `all-MiniLM-L6-v2`) for fast, offline similarity lookups before tool dispatch.
 

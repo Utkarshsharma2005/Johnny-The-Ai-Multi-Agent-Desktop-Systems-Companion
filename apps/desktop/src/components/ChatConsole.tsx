@@ -327,9 +327,14 @@ const ToolExecutionCard: React.FC<{ execution: import('../hooks/useJohnnyApi').T
       }}
     >
       {/* Header row */}
-      <div
+      <button
+        type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
         style={{
+          width: '100%',
+          border: 'none',
+          textAlign: 'left',
           display: 'flex',
           alignItems: 'center',
           gap: 8,
@@ -353,7 +358,7 @@ const ToolExecutionCard: React.FC<{ execution: import('../hooks/useJohnnyApi').T
         </span>
         <span style={{ fontSize: 10, color: '#6E6E73' }}>{execution.latency_ms}ms</span>
         <span style={{ fontSize: 10, color: '#6E6E73' }}>{expanded ? '▲' : '▼'}</span>
-      </div>
+      </button>
 
       {/* Collapsible output */}
       {expanded && (
@@ -513,12 +518,14 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
   const [modelOptions, setModelOptions] = useState<ModelOptionItem[]>(MODEL_OPTIONS);
   const [providerName, setProviderName] = useState<string>("NVIDIA NIM");
   const [showModelDropdown, setShowModelDropdown] = useState(false);
+  const modelReqIdRef = useRef<number>(0);
 
   useEffect(() => {
     const loadModels = async () => {
+      const reqId = ++modelReqIdRef.current;
       try {
         const res = await fetch('http://127.0.0.1:8000/api/v1/chat/models');
-        if (res.ok) {
+        if (res.ok && reqId === modelReqIdRef.current) {
           const data = await res.json();
           if (Array.isArray(data.models) && data.models.length > 0) {
             const normalized: ModelOptionItem[] = data.models.map((m: any) => ({
@@ -532,6 +539,7 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
               costTier: m.costTier || 2,
             }));
             setModelOptions(normalized);
+            setSelectedModel((cur) => (normalized.some((m) => m.id === cur) ? cur : 'auto'));
           }
           if (data.provider) setProviderName(data.provider);
         }
@@ -667,7 +675,8 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
 
       if (corner === 'bottom-left' || corner === 'top-left') newW -= dx;
       if (corner === 'bottom-right') newW += dx;
-      newH += dy;
+      if (corner === 'top-left') newH -= dy;
+      else newH += dy;
 
       const clamped = clampDimensions(newW, newH);
       setDimensions(clamped);
@@ -695,16 +704,20 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
     }
   }, [messages, mode]);
 
-  // Global Esc to close console
+  // Global Esc to close console (ignored when model dropdown is open)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (showModelDropdown) {
+          setShowModelDropdown(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, showModelDropdown]);
 
   // Close model dropdown on outside click
   useEffect(() => {
@@ -736,7 +749,7 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
   };
 
   const handleExampleClick = (prompt: string) => {
-    onSendMessage(prompt);
+    onSendMessage(prompt, undefined, selectedModel);
   };
 
   // Token budget calculations (100k cap)
@@ -1221,8 +1234,8 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
         {/* 2. CENTER CONTENT AREA (max-width 760px centered) */}
         <main
           style={{
-            flex: 1,
-            minWidth: 0,
+            flex: '1 1 320px',
+            minWidth: 320,
             display: 'flex',
             flexDirection: 'column',
             background: '#0A0A0B',
@@ -1509,6 +1522,14 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
                                 )}
                                 <button
                                   onClick={() => {
+                                    if (msg.retryPayload) {
+                                      onSendMessage(
+                                        msg.retryPayload.text,
+                                        msg.retryPayload.imagePath,
+                                        msg.retryPayload.modelId ?? selectedModel
+                                      );
+                                      return;
+                                    }
                                     const prevUser = [...messages].slice(0, messages.indexOf(msg)).reverse().find(m => m.sender === 'user');
                                     if (prevUser?.text) {
                                       onSendMessage(prevUser.text, undefined, selectedModel);
@@ -1862,16 +1883,16 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
           )}
         </main>
 
-        {/* 3. RIGHT COLLAPSIBLE PANEL (320px) */}
+        {/* 3. RIGHT COLLAPSIBLE PANEL (320px, shrinks when console is narrow) */}
         {isRightPanelOpen && (
           <aside
             style={{
-              width: 320,
+              flex: '0 1 320px',
+              minWidth: 0,
               background: '#111113',
               borderLeft: '1px solid #26262A',
               display: 'flex',
               flexDirection: 'column',
-              flexShrink: 0,
               overflowY: 'auto',
               padding: 16,
               gap: 16,
@@ -1948,7 +1969,7 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
               }}
             >
               <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#6E6E73' }}>
-                Active Model
+                {isProcessing ? 'Model (Next Turn)' : 'Active Model'}
               </div>
               <div style={{ fontSize: 13, fontWeight: 600, color: '#F4F4F5' }}>
                 {modelOptions.find(m => m.id === selectedModel)?.fullLabel ?? selectedModel}

@@ -57,6 +57,7 @@ class ListDirTool(BaseTool):
 
     def _run_tool(self, arguments: Dict[str, Any]) -> Any:
         dir_path = arguments.get("dir_path") or arguments.get("path") or "."
+
         if not Path(dir_path).expanduser().is_absolute() and ".." not in str(dir_path):
             dir_path = workspace_manager.resolve_path(dir_path)
         valid, msg, target = SecuritySandbox.validate_directory_path(dir_path)
@@ -165,6 +166,9 @@ class DeleteFileTool(BaseTool):
 
     def _run_tool(self, arguments: Dict[str, Any]) -> Any:
         file_path = arguments["file_path"]
+        # Resolve relative paths against workspace (same pattern as WriteFileTool)
+        if not Path(file_path).expanduser().is_absolute() and ".." not in str(file_path):
+            file_path = workspace_manager.resolve_path(file_path)
 
         # Run through security sandbox FIRST (traversal + kernel region + symlink resolution)
         valid, msg, target = SecuritySandbox.validate_file_path(file_path)

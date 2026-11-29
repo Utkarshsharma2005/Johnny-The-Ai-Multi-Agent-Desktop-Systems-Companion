@@ -20,6 +20,7 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({ onWorkspac
   const [isEditing, setIsEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const switchStartedRef = React.useRef(false);
 
   const fetchCurrent = async () => {
     try {
@@ -27,9 +28,15 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({ onWorkspac
       if (res.ok) {
         const data = await res.json();
         setInfo(data);
-        setPathInput(data.active_workspace);
+        if (!switchStartedRef.current) {
+          setPathInput(data.active_workspace);
+        }
+      } else {
+        setError(`Failed to load workspace (${res.status}).`);
       }
-    } catch {}
+    } catch {
+      setError('Failed to connect to workspace service.');
+    }
   };
 
   useEffect(() => {
@@ -38,7 +45,8 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({ onWorkspac
 
   const handleSwitch = async (targetPath?: string) => {
     const chosen = (targetPath || pathInput).trim();
-    if (!chosen) return;
+    if (!chosen || loading) return;
+    switchStartedRef.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -175,7 +183,11 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({ onWorkspac
             <input
               type="text"
               value={pathInput}
-              onChange={(e) => setPathInput(e.target.value)}
+              disabled={loading}
+              onChange={(e) => {
+                switchStartedRef.current = true;
+                setPathInput(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSwitch();
               }}
@@ -222,6 +234,7 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({ onWorkspac
               {info.recent.slice(0, 4).map((rp) => (
                 <button
                   key={rp}
+                  disabled={loading}
                   onClick={() => handleSwitch(rp)}
                   style={{
                     fontSize: 10.5,
@@ -231,7 +244,7 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({ onWorkspac
                     border: '1px solid #26262A',
                     color: '#A1A1AA',
                     fontFamily: 'monospace',
-                    cursor: 'pointer',
+                    cursor: loading ? 'wait' : 'pointer',
                   }}
                 >
                   {rp.split('/').pop() || rp}

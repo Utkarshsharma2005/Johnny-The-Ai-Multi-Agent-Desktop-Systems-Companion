@@ -38,6 +38,11 @@ export interface ChatMessage {
   tokens?: number;
   thought?: string;
   error?: boolean;
+  retryPayload?: {
+    text: string;
+    imagePath?: string;
+    modelId?: string;
+  };
   toolExecutions?: ToolExecutionItem[];
 }
 
@@ -533,7 +538,8 @@ export function useJohnnyApi() {
       sender: 'johnny',
       text: '',
       timestamp: new Date().toLocaleTimeString(),
-      isStreaming: true
+      isStreaming: true,
+      retryPayload: { text: prompt, imagePath, modelId },
     };
 
     setMessages((prev) => [...prev, userMsg, initialJohnnyMsg]);
@@ -656,7 +662,11 @@ export function useJohnnyApi() {
                     setMessages((prev) =>
                       prev.map((msg) =>
                         msg.id === johnnyMessageId
-                          ? { ...msg, text: displayText || accumulatedText, thought: accumulatedThought }
+                          ? {
+                              ...msg,
+                              text: displayText !== '' ? displayText : (toolExecutionsList.length > 0 ? '' : accumulatedText),
+                              thought: accumulatedThought,
+                            }
                           : msg
                       )
                     );
@@ -805,12 +815,16 @@ export function useJohnnyApi() {
         return;
       }
       if (ownsController()) {
+        const isTransportError = err instanceof TypeError && /fetch|network/i.test(err.message || '');
+        const errorText = isTransportError
+          ? '⚠️ Johnny could not connect to the backend service. Please check that the server is running on http://127.0.0.1:8000.'
+          : `⚠️ ${err?.message || 'Request failed.'}`;
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === johnnyMessageId
               ? {
                   ...msg,
-                  text: '⚠️ Johnny could not connect to the backend service. Please check that the server is running on http://127.0.0.1:8000.',
+                  text: errorText,
                   error: true,
                   isStreaming: false
                 }

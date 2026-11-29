@@ -41,7 +41,9 @@ All LLM tool calls pass through a strict permission validator before execution:
 | **Level 0** | **Safe Read** | Read File, List Directory, Git Status/Diff/Branch, Docker Ps/Logs | Automated (No) |
 | **Level 1** | **Low-Risk Mod** | Write Source Code File, Run Pytest/NPM Test, Git Commit | Automated (No) |
 | **Level 2** | **Potentially Destructive** | Delete File/Directory, `git reset --hard`, Docker Prune | **YES (User Approval)** |
-| **Level 3** | **Dangerous System** | `sudo`, `mkfs`, Disk Partitioning, Firewall Rules | **YES (Explicit Approval)** |
+| **Level 3** | **Dangerous System** | `sudo`, Firewall Rules | **YES (Explicit Approval)** |
+
+> **Absolute Denials**: Commands such as `mkfs`, disk partitioning, and `rm -rf /` are **absolutely denied** before the approval gate and cannot be overridden by any approval level.
 
 ### Registered Controlled Tools
 1. **Filesystem Tools**: `read_file`, `list_dir`, `write_file`, `delete_file`

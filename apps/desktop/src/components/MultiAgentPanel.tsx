@@ -275,6 +275,7 @@ export const MultiAgentPanel: React.FC = () => {
   const [filter,      setFilter]      = useState<AgentEventType | 'ALL'>('ALL');
   const [resolvedMap, setResolvedMap] = useState<Record<string, boolean>>({});
   const [agentPrompt, setAgentPrompt] = useState('');
+  const [submittedGoal, setSubmittedGoal] = useState('');
   const [agentReport, setAgentReport] = useState('');
   const [askingAgents, setAskingAgents] = useState(false);
   const [deliberationData, setDeliberationData] = useState<any | null>(null);
@@ -410,10 +411,12 @@ export const MultiAgentPanel: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      if (execRes.ok) {
-        const executed = await execRes.json();
-        setExecutionResult(executed);
+      if (!execRes.ok) {
+        const errData = await execRes.json().catch(() => ({}));
+        throw new Error(errData.detail || `Task execution failed (${execRes.status})`);
       }
+      const executed = await execRes.json();
+      setExecutionResult(executed);
     } catch (err: any) {
       setExecutionResult({ status: 'FAILED', error: err?.message || 'Execution failed' });
     } finally {
@@ -424,6 +427,8 @@ export const MultiAgentPanel: React.FC = () => {
   const askAgents = async () => {
     const query = agentPrompt.trim();
     if (!query || askingAgents) return;
+    const shouldAutoExecute = autoExecute;
+    setSubmittedGoal(query);
     setAskingAgents(true);
     setAgentReport('');
     setDeliberationData(null);
@@ -451,12 +456,20 @@ export const MultiAgentPanel: React.FC = () => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
       setDeliberationData(data);
-      const synthesis = data.synthesized_recommendation || 'Agents returned no synthesis.';
+      const rawSynthesis = typeof data.synthesized_recommendation === 'string'
+        ? data.synthesized_recommendation.trim()
+        : '';
+      const synthesis = rawSynthesis || 'Agents returned no synthesis.';
       setAgentReport(synthesis);
 
-      // Autonomous execution when consensus is strong
-      if (autoExecute && (data.consensus_ratio ?? 1) >= 0.85) {
-        await executeSwarmDecision(query, synthesis);
+      // Autonomous execution only when consensus is explicitly >= 0.85 and synthesis is nonblank
+      if (
+        shouldAutoExecute &&
+        data.consensus_ratio != null &&
+        data.consensus_ratio >= 0.85 &&
+        rawSynthesis.length > 0
+      ) {
+        await executeSwarmDecision(query, rawSynthesis);
       }
     } catch (error: any) {
       setAgentReport(`Agent discussion failed: ${error?.message || 'Backend unavailable'}`);
@@ -547,10 +560,10 @@ export const MultiAgentPanel: React.FC = () => {
             {/* Consensus Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: 'var(--j-r-sm)', background: 'rgba(48,209,88,0.1)', border: '1px solid rgba(48,209,88,0.25)' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#30D158' }}>
-                🎯 Consensus Ratio: {Math.round((deliberationData.consensus_ratio || 1) * 100)}%
+                🎯 Consensus Ratio: {deliberationData.consensus_ratio != null ? `${Math.round(deliberationData.consensus_ratio * 100)}%` : 'unknown'}
               </span>
               <span style={{ fontSize: 10, color: '#A1A1AA' }}>
-                {deliberationData.opinions?.length || 3} models debated
+                {deliberationData.opinions?.length ?? '?'} models debated
               </span>
             </div>
 
@@ -581,8 +594,8 @@ export const MultiAgentPanel: React.FC = () => {
                   Synthesized Swarm Decision
                 </div>
                 <button
-                  onClick={() => executeSwarmDecision(agentPrompt, deliberationData.synthesized_recommendation)}
-                  disabled={executingPlan}
+                  onClick={() => executeSwarmDecision(submittedGoal || agentPrompt, deliberationData.synthesized_recommendation)}
+                  disabled={executingPlan || !deliberationData?.synthesized_recommendation?.trim()}
                   style={{
                     padding: '4px 10px',
                     borderRadius: 6,
@@ -592,6 +605,7 @@ export const MultiAgentPanel: React.FC = () => {
                     fontSize: 10,
                     fontWeight: 700,
                     cursor: executingPlan ? 'wait' : 'pointer',
+                    opacity: !deliberationData?.synthesized_recommendation?.trim() ? 0.5 : 1,
                   }}
                 >
                   {executingPlan ? 'Executing in Sandbox…' : '⚡ Execute Decision'}

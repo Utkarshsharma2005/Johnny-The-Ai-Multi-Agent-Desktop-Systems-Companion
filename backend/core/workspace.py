@@ -37,20 +37,17 @@ class WorkspaceManager:
                 pass
 
     def _save(self) -> None:
-        try:
-            self._config_path.parent.mkdir(parents=True, exist_ok=True)
-            self._config_path.write_text(
-                json.dumps(
-                    {
-                        "active_workspace": str(self._active_workspace),
-                        "recent": self._recent[:8],
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
-        except Exception:
-            pass
+        self._config_path.parent.mkdir(parents=True, exist_ok=True)
+        self._config_path.write_text(
+            json.dumps(
+                {
+                    "active_workspace": str(self._active_workspace),
+                    "recent": self._recent[:8],
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
 
     @property
     def active_path(self) -> Path:
@@ -69,11 +66,19 @@ class WorkspaceManager:
         valid, msg, resolved = SecuritySandbox.validate_directory_path(path_str)
         if not valid:
             raise ValueError(msg)
+        resolved = resolved.resolve()
+        prev_workspace = self._active_workspace
+        prev_recent = list(self._recent)
         self._active_workspace = resolved
         s = str(resolved)
         self._recent = [s] + [r for r in self._recent if r != s]
         self._recent = self._recent[:8]
-        self._save()
+        try:
+            self._save()
+        except Exception as e:
+            self._active_workspace = prev_workspace
+            self._recent = prev_recent
+            raise ValueError(f"Failed to persist workspace selection: {e}") from e
         return self.get_info()
 
     def get_info(self) -> Dict[str, Any]:

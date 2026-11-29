@@ -29,7 +29,7 @@ Every milestone must produce a working, testable feature. Do not create dozens o
 Never use `Path(user_input).resolve()` directly. Always call `SecuritySandbox.validate_file_path()` or `SecuritySandbox.validate_directory_path()` first.
 
 ### RULE-S02: Never Use `shell=True` With Model-Controlled Input
-Terminal commands from models must use `shlex.split()` + `shell=False` unless shell metacharacters are detected, in which case they require Level 2 user approval.
+Terminal commands from models must use `shlex.split()` + `shell=False` unless shell metacharacters are detected, in which case they require Level 2 user approval. Pre-execution absolute denials (`rm -rf /`, `mkfs`, etc.) are checked BEFORE the approval gate — Level 2/3 approval cannot override absolute denials.
 
 ### RULE-S03: CORS Must Never Be Wildcarded
 `allow_origins=["*"]` is permanently banned. Only explicit localhost origins for Tauri and Vite dev are allowed.
@@ -82,7 +82,7 @@ Never instantiate `NimProvider` or `MockProvider` directly in API handlers. Alwa
 Whenever a task state changes (PLANNING → EXECUTION → VERIFYING), a checkpoint must be written to disk immediately. Never hold state only in RAM.
 
 ### RULE-A04: Screen Vision Escalation Is Rate-Limited
-Level 3 vision calls (MiniMax M3) must not exceed 1 call per 30 seconds in AMBIENT mode. ATTENTIVE mode may relax this to 1 call per 10 seconds. TASK mode has no rate limit.
+Level 3 vision calls (MiniMax M3) must not exceed 1 call per 30 seconds across all modes (AMBIENT, ATTENTIVE, and TASK).
 
 ### RULE-A05: Memory is Selective, Not a Dump
 Memory stores must only contain compact summaries, not raw code files, full response texts, or entire file contents. The 1,000-char value cap enforces this.

@@ -9,7 +9,7 @@ Johnny enforces strict execution sandboxing to protect host system integrity.
 | **Level 0** | Safe Read | Read file, list dir, git status, read logs | Autonomous |
 | **Level 1** | Low-Risk Mod | Create/edit file, run pytest, install npm pkg | Autonomous in workspace |
 | **Level 2** | Destructive Ops | Delete files, git reset --hard, docker cleanup | Requires User Confirmation |
-| **Level 3** | System Ops | sudo commands, disk format, firewall change | Explicit Interactive Approval |
+| **Level 3** | System Ops | sudo commands, firewall change | Explicit Interactive Approval (`mkfs` / disk format is absolutely denied regardless of approval) |
 
 ## Path Security Rules (Level 0/1)
 

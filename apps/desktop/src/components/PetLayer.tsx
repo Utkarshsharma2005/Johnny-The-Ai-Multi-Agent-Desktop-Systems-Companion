@@ -111,6 +111,7 @@ export const PetLayer: React.FC<PetLayerProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.code === 'Space') {
+        if (e.repeat) return;
         e.preventDefault();
         toggleWheel();
       }

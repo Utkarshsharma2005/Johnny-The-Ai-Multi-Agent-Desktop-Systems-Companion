@@ -134,12 +134,15 @@ class RequirementCompiler:
         goal_lower = goal.lower()
 
         # 1. Direct or verification goals require NO questionnaire
+        # Only skip questionnaire for clearly verification-only or trivial requests.
+        # Match whole words/phrases to avoid "run" matching "runner", etc.
+        import re as _re
         direct_keywords = [
-            "verify", "test", "check", "inspect", "run", "lint", "syntax",
-            "hello", "print", "status", "diff", "read", "tree", "diagnostic",
-            "git status", "pytest", "cargo"
+            r'\bverify\b', r'\btest\b', r'\bcheck\b', r'\binspect\b', r'\blint\b',
+            r'\bsyntax\b', r'\bhello\b', r'\bprint\b', r'\bstatus\b', r'\bdiff\b',
+            r'\bdiagnostic\b', r'\bgit status\b', r'\bpytest\b', r'\bcargo\b',
         ]
-        if any(k in goal_lower for k in direct_keywords):
+        if any(_re.search(k, goal_lower) for k in direct_keywords):
             return []
 
         # 2. Domain-specific questions only when relevant to the user's goal
@@ -161,7 +164,8 @@ class RequirementCompiler:
                 default_option="SQLite (Local File)"
             ))
 
-        if "frontend" in goal_lower or "ui" in goal_lower or "website" in goal_lower:
+        import re as _re2
+        if "frontend" in goal_lower or _re2.search(r'\bui\b', goal_lower) or "website" in goal_lower:
             questions.append(RequirementQuestion(
                 id="frontend_framework",
                 question="Target Frontend Framework?",

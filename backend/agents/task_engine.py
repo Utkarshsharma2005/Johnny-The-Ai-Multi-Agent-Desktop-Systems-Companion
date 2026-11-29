@@ -403,7 +403,7 @@ class AutonomousTaskEngine:
         else:
             # Bare-domain normalization (e.g. docs.python.org → https://docs.python.org),
             # also strip trailing punctuation while handling balanced parens
-            host_match = re.search(r'\b(?:[a-zA-Z0-9-]+\.)+(?:org|com|net|io|dev|edu|gov|co|ai)\b[^\s\'"<>]*', goal)
+            host_match = re.search(r'\b(?:[a-zA-Z0-9-]+\.)+(?:org|com|net|io|dev|edu|gov|co|ai)\b[^\s\'"<>\[\]]*', goal)
             if host_match:
                 raw_host = host_match.group(0).rstrip(".,;:!?")
                 while raw_host.endswith(")") and raw_host.count(")") > raw_host.count("("):
@@ -501,14 +501,19 @@ class AutonomousTaskEngine:
         ws_root = workspace_manager.active_path
 
         def _detect_test_command() -> str:
-            if (ws_root / "tests").is_dir() or (ws_root / "pytest.ini").is_file():
-                return "MODEL_PROVIDER=mock pytest tests/ -q"
-            if (ws_root / "package.json").is_file():
-                return "npm test --if-present"
-            if (ws_root / "Cargo.toml").is_file():
-                return "cargo check"
+            # Priority 1: explicit config files (most reliable)
+            if (ws_root / "pytest.ini").is_file() or (ws_root / "pyproject.toml").is_file() or (ws_root / "setup.cfg").is_file():
+                return "MODEL_PROVIDER=mock pytest -q"
             if (ws_root / "go.mod").is_file():
                 return "go test ./..."
+            if (ws_root / "package.json").is_file():
+                return "npm test --if-present"
+            # Cargo test for Rust test goals, cargo check for build goals
+            if (ws_root / "Cargo.toml").is_file():
+                return "cargo test"
+            # Fallback: tests dir alone suggests pytest (Python workspace)
+            if (ws_root / "tests").is_dir() and (ws_root / "requirements.txt").is_file():
+                return "MODEL_PROVIDER=mock pytest -q"
             return "ls -la"
 
         # ── 5. Test Execution & Quality Assurance ──────────────────────────

@@ -54,6 +54,7 @@ export const MemoryPanel: React.FC<MemoryPanelProps> = ({
   const [newTags, setNewTags] = useState('');
   const [newTier, setNewTier] = useState<string>('project');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     queryMemory(searchTerm, selectedTier === 'all' ? undefined : selectedTier);
@@ -73,15 +74,19 @@ export const MemoryPanel: React.FC<MemoryPanelProps> = ({
   };
 
   const handleDeleteItem = async (tier: string, itemId: string) => {
+    setDeleteError(null);
     try {
       const res = await fetch(`http://127.0.0.1:8000/api/v1/memory/item/${tier}/${itemId}`, {
         method: 'DELETE',
       });
       if (res.ok) {
         await queryMemory(searchTerm, selectedTier === 'all' ? undefined : selectedTier);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setDeleteError(data.detail || `Failed to delete memory item (${res.status}).`);
       }
-    } catch (e) {
-      console.error('Failed to delete memory item:', e);
+    } catch (e: any) {
+      setDeleteError(e?.message || 'Failed to delete memory item.');
     }
   };
 
@@ -179,6 +184,20 @@ export const MemoryPanel: React.FC<MemoryPanelProps> = ({
       </div>
 
       {/* 3 Tier Summary Cards */}
+      {deleteError && (
+        <div
+          style={{
+            padding: '8px 12px',
+            borderRadius: 8,
+            background: 'rgba(255, 69, 58, 0.12)',
+            border: '1px solid rgba(255, 69, 58, 0.35)',
+            color: '#FF453A',
+            fontSize: 12,
+          }}
+        >
+          {deleteError}
+        </div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
         {(['long_term', 'project', 'short_term'] as const).map((tierKey) => {
           const meta = TIER_META[tierKey];

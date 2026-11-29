@@ -23,7 +23,7 @@ Johnny V0.8 introduces a 3-tiered memory architecture to provide short-term conv
 
 ## ⚙️ Memory Manager (`MemoryManager`)
 
-* **Facade Interface**: [backend/memory/memory_manager.py](file:///home/anshu-04/Projects/johnny/backend/memory/memory_manager.py)
+* **Facade Interface**: [backend/memory/memory_manager.py](../backend/memory/memory_manager.py)
   * `record(tier, key, value, tags)`: Stores a new memory payload.
   * `query(term, tier)`: Searches across memory items using substring matching on keys, values, and tags.
   * `clear(tier)`: Clears items in a specified tier or all tiers.

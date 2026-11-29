@@ -29,7 +29,7 @@
 
 - [ ] **V1.2**: **LLM-Responsive Pet Expressions & Real-time Dialogue** *(In Progress)*
   - Real-time sprite animations directly mapped to backend AI states (`THINKING`, `ANALYZING`, `WORKING`, `BROWSING`).
-  - Interactive dialogue with auto-suggested follow-ups and speech-to-text.
+  - Interactive dialogue with auto-suggested follow-ups (push-to-talk STT deferred to **V2.0**).
 
 - [ ] **V1.3**: **Continuous Ambient Screen & Browser Vision Intelligence**
   - Live window observation with low-overhead optical change detection.

@@ -91,16 +91,26 @@ def encrypt_vault_payload(data: Dict[str, str], cred_dir: Path) -> Path:
     blob = base64.b64encode(header_and_ct + tag)
 
     vault_path = cred_dir / "vault.enc"
-    fd = os.open(vault_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # Atomic write: write to a temp file first, then rename so a failed write
+    # never corrupts the existing vault.
+    import tempfile
+    fd, tmp_path = tempfile.mkstemp(dir=cred_dir, prefix=".vault_tmp_")
     try:
+        os.fchmod(fd, 0o600)
         with os.fdopen(fd, "wb") as f:
             f.write(blob)
-    finally:
+        os.replace(tmp_path, vault_path)
         try:
             os.chmod(vault_path, 0o600)
         except OSError:
             pass
-    return vault_path
+        return vault_path
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def decrypt_vault_payload(cred_dir: Path) -> Optional[Dict[str, str]]:

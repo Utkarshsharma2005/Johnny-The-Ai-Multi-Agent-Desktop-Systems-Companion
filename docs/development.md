@@ -72,7 +72,7 @@ Verify that all TypeScript code and Rust native wrappers compile cleanly:
 cd apps/desktop
 npm run build
 
-# Native Tauri build
-cd apps/desktop/src-tauri
+# Native Tauri build (from apps/desktop)
+cd src-tauri
 cargo build
 ```

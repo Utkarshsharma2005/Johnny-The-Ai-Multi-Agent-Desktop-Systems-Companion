@@ -61,7 +61,7 @@ The system is NOT a single monolithic LLM. It is a **model router + orchestrator
 ┌─────────────────────────────────────────────────────────────────┐
 │                     MEMORY SUBSYSTEM                            │
 │   Short-Term (RAM)  │  Project (disk/.johnny/)  │  Long-Term   │
-│   [20 items max]    │  [50 items max, SQLite]   │  [50 global] │
+│   [20 items max]    │  [50 items max, JSON]     │  [50 global] │
 └─────────────────────────────────────────────────────────────────┘
                         │
                         ▼

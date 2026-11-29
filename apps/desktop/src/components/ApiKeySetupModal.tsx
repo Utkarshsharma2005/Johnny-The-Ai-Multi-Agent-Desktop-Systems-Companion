@@ -45,7 +45,7 @@ export const ApiKeySetupModal: React.FC<ApiKeySetupModalProps> = ({
     setIsValidating(true);
     setErrorMsg(null);
     setSuccessMsg(null);
-
+    let succeeded = false;
     try {
       const res = await fetch('http://127.0.0.1:8000/api/v1/credentials/configure', {
         method: 'POST',
@@ -60,16 +60,17 @@ export const ApiKeySetupModal: React.FC<ApiKeySetupModalProps> = ({
       if (!res.ok) {
         throw new Error(data.detail || `Validation failed (${res.status})`);
       }
-
+      succeeded = true;
       setSuccessMsg(
         `Encrypted & verified! Discovered ${data.discovered_count || data.models?.length || 0} models for Juno Mix.`
       );
+      // Keep button disabled for the full 900ms success delay
       setTimeout(() => {
+        setIsValidating(false);
         onConfigured(data.models);
       }, 900);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to validate API key.');
-    } finally {
       setIsValidating(false);
     }
   };

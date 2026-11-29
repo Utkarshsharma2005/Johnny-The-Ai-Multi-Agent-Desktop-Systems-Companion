@@ -54,6 +54,7 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
   const [goalInput, setGoalInput] = useState('');
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
   const [isRunningFlow, setIsRunningFlow] = useState(false);
+  const [executingTask, setExecutingTask] = useState(false);
   const [expandedStepIndex, setExpandedStepIndex] = useState<number | null>(null);
   const [showLogs, setShowLogs] = useState(false);
 
@@ -62,13 +63,25 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
     fetchTasks();
   }, [fetchRequirementState, fetchTasks]);
 
+  const lastCompiledGoalRef = React.useRef<string>('');
   useEffect(() => {
     if (requirementState?.questions) {
       const defaults: Record<string, string> = {};
       requirementState.questions.forEach((q) => {
         defaults[q.id] = q.default_option;
       });
-      setSelectedAnswers((prev) => ({ ...defaults, ...prev }));
+      const isNewGoal = requirementState.goal !== lastCompiledGoalRef.current;
+      lastCompiledGoalRef.current = requirementState.goal || '';
+      setSelectedAnswers((prev) => {
+        if (isNewGoal) return defaults;
+        const merged: Record<string, string> = { ...defaults };
+        for (const q of requirementState.questions) {
+          if (prev[q.id] && (!q.options || q.options.includes(prev[q.id]))) {
+            merged[q.id] = prev[q.id];
+          }
+        }
+        return merged;
+      });
     }
   }, [requirementState]);
 
@@ -146,7 +159,7 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
   };
 
   const currentTask = activeTask || (tasksList.length > 0 ? tasksList[tasksList.length - 1] : null);
-  const currentVerification = currentTask?.verification_report || verificationReport;
+  const currentVerification = currentTask?.verification_report || null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', color: '#F4F4F5' }}>
@@ -172,6 +185,7 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
           {(requirementState?.status !== 'UNCOMPILED' || currentTask) && (
             <button
               onClick={handleReset}
+              disabled={isRunningFlow || executingTask}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -182,7 +196,8 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
                 border: '1px solid #26262A',
                 color: '#A1A1AA',
                 fontSize: 12,
-                cursor: 'pointer',
+                cursor: isRunningFlow || executingTask ? 'not-allowed' : 'pointer',
+                opacity: isRunningFlow || executingTask ? 0.5 : 1,
               }}
               title="Reset Code Flow"
             >
@@ -559,8 +574,16 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
           {/* Action to re-execute if failed or pending */}
           {currentTask.status !== 'COMPLETED' && (
             <button
-              onClick={() => executeTask(currentTask.id)}
-              disabled={isRunningFlow}
+              onClick={async () => {
+                if (executingTask || isRunningFlow) return;
+                setExecutingTask(true);
+                try {
+                  await executeTask(currentTask.id);
+                } finally {
+                  setExecutingTask(false);
+                }
+              }}
+              disabled={isRunningFlow || executingTask || currentTask.status === 'EXECUTION' || currentTask.status === 'VERIFYING'}
               style={{
                 height: 36,
                 padding: '0 16px',
@@ -574,7 +597,7 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 6,
-                cursor: isRunningFlow ? 'not-allowed' : 'pointer',
+                cursor: isRunningFlow || executingTask ? 'not-allowed' : 'pointer',
                 marginTop: 4,
               }}
             >
@@ -667,17 +690,29 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
               ))}
             </div>
           )}
+        </div>
+      )}
 
-          {/* Real Task Execution Logs Accordion */}
-          {currentTask && currentTask.logs && currentTask.logs.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-              <button
-                onClick={() => setShowLogs(!showLogs)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  background: 'transparent',
+      {/* Real Task Execution Logs Accordion (shown even if verification hasn't run) */}
+      {currentTask && currentTask.logs && currentTask.logs.length > 0 && (
+        <div
+          style={{
+            background: '#17171A',
+            border: '1px solid #26262A',
+            borderRadius: 12,
+            padding: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          }}
+        >
+          <button
+            onClick={() => setShowLogs(!showLogs)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              background: 'transparent',
                   border: 'none',
                   color: '#A1A1AA',
                   fontSize: 12,
@@ -711,8 +746,6 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
                 </div>
               )}
             </div>
-          )}
-        </div>
       )}
     </div>
   );

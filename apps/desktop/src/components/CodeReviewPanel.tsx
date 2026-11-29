@@ -44,20 +44,23 @@ export const CodeReviewPanel: React.FC = () => {
   const [isGitRepo, setIsGitRepo] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [reviewResult, setReviewResult] = useState<{
+    workspace?: string;
     summary: string;
     risk_level: string;
     files_analyzed: string[];
     issues: ReviewIssue[];
     commit_hash?: string | null;
   } | null>(null);
-  const [fixingId, setFixingId] = useState<string | null>(null);
+  const [fixingIds, setFixingIds] = useState<Set<string>>(new Set());
   const [fixedIds, setFixedIds] = useState<Set<string>>(new Set());
   const [fixMessage, setFixMessage] = useState<string | null>(null);
+  const commitsReqIdRef = React.useRef(0);
 
   const loadCommits = useCallback(async () => {
+    const reqId = ++commitsReqIdRef.current;
     try {
       const res = await fetch('http://127.0.0.1:8000/api/v1/review/commits?limit=12');
-      if (res.ok) {
+      if (res.ok && reqId === commitsReqIdRef.current) {
         const data = await res.json();
         setIsGitRepo(Boolean(data.is_git_repo));
         setCommits(data.commits || []);
@@ -69,6 +72,8 @@ export const CodeReviewPanel: React.FC = () => {
   useEffect(() => {
     loadCommits();
     const onWsChange = () => {
+      setCommits([]);
+      setUncommitted([]);
       setReviewResult(null);
       setFixedIds(new Set());
       setFixMessage(null);
@@ -88,20 +93,23 @@ export const CodeReviewPanel: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ commit_hash: commitHash || null }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setReviewResult(data);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || `Review failed (${res.status})`);
       }
-    } catch (e) {
-      console.error('Review failed:', e);
+      const data = await res.json();
+      setReviewResult(data);
+    } catch (e: any) {
+      setReviewResult(null);
+      setFixMessage(`✗ Review failed: ${e?.message || 'Unable to analyze workspace.'}`);
     } finally {
       setReviewing(false);
     }
   };
 
   const handleApplyFix = async (issue: ReviewIssue) => {
-    if (!issue.original_snippet || !issue.fixed_snippet) return;
-    setFixingId(issue.id);
+    if (!issue.original_snippet || !issue.fixed_snippet || fixingIds.has(issue.id)) return;
+    setFixingIds((prev) => new Set(prev).add(issue.id));
     setFixMessage(null);
     try {
       const res = await fetch('http://127.0.0.1:8000/api/v1/review/fix', {
@@ -111,6 +119,7 @@ export const CodeReviewPanel: React.FC = () => {
           file_path: issue.file,
           original_snippet: issue.original_snippet,
           fixed_snippet: issue.fixed_snippet,
+          workspace: reviewResult?.workspace || undefined,
         }),
       });
       const data = await res.json();
@@ -121,7 +130,11 @@ export const CodeReviewPanel: React.FC = () => {
     } catch (e: any) {
       setFixMessage(`✗ Failed to patch ${issue.file}: ${e?.message}`);
     } finally {
-      setFixingId(null);
+      setFixingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(issue.id);
+        return next;
+      });
     }
   };
 
@@ -341,7 +354,7 @@ export const CodeReviewPanel: React.FC = () => {
                           ) : (
                             <button
                               onClick={() => handleApplyFix(issue)}
-                              disabled={fixingId === issue.id}
+                              disabled={fixingIds.has(issue.id)}
                               style={{
                                 padding: '5px 12px',
                                 borderRadius: 6,
@@ -350,14 +363,14 @@ export const CodeReviewPanel: React.FC = () => {
                                 border: 'none',
                                 fontSize: 11,
                                 fontWeight: 700,
-                                cursor: fixingId === issue.id ? 'wait' : 'pointer',
+                                cursor: fixingIds.has(issue.id) ? 'wait' : 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 5,
                               }}
                             >
                               <Wrench size={12} />
-                              <span>{fixingId === issue.id ? 'Applying Fix...' : 'Apply Fix'}</span>
+                              <span>{fixingIds.has(issue.id) ? 'Applying Fix...' : 'Apply Fix'}</span>
                             </button>
                           )}
                         </div>

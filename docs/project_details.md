@@ -968,7 +968,7 @@ Do not repeatedly ask the user questions if the repository or system can answer 
 If a requirement is genuinely ambiguous, ask a consolidated question rather than many small questions.
 
 ==================================================
-30. CURRENT ACTION
+30. CURRENT ACTION (Historical initial prompt — do not re-initialize)
 ==================================================
 
 We are currently starting V0.1.

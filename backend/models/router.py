@@ -1,4 +1,5 @@
 import os
+import re
 from typing import Optional, List, Dict, Any
 from backend.models.base import ModelProvider
 from backend.models.nim_provider import NimProvider
@@ -65,6 +66,9 @@ class ModelRouter:
 
     def refresh(self):
         """Rebuild provider from current settings (used after live key setup)."""
+        # Clear cached catalog and tier assignments so _build starts fresh
+        self._tier_models = {}
+        self._discovered_catalog = None
         self._build()
 
     def sync_discovered_models(self, model_ids: List[str], provider_name: str = "Custom Provider") -> List[Dict[str, Any]]:
@@ -109,9 +113,10 @@ class ModelRouter:
 
         # Assign dynamic tiers from discovered models
         def _pick(tags: tuple[str, ...], fallback: str) -> Dict[str, str]:
-            for item in classified:
-                if item["tag"] in tags:
-                    return {"model_id": item["id"], "label": item["shortLabel"]}
+            for tag in tags:
+                for item in classified:
+                    if item["tag"] == tag:
+                        return {"model_id": item["id"], "label": item["shortLabel"]}
             return {"model_id": fallback, "label": fallback.split("/")[-1]}
 
         primary_fallback = clean_ids[0]
@@ -226,7 +231,7 @@ class ModelRouter:
         word_count = len(words)
 
         # 1. Vision check
-        if any(k in p_lower for k in _VISION_KEYWORDS):
+        if any(re.search(r'\b' + k + r'\b', p_lower) for k in _VISION_KEYWORDS):
             t = self._tier_models.get("VISION", {"model_id": settings.NEMOTRON_VL_MODEL_ID, "label": "Vision"})
             return {
                 "model_id": t["model_id"],

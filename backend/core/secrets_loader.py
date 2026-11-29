@@ -209,9 +209,15 @@ def store_encrypted_keys(values: dict) -> Path:
         if k.endswith("_KEY") and clean_v.startswith("Bearer "):
             clean_v = clean_v[7:].strip()
         existing[k] = clean_v
-        os.environ[k] = clean_v
 
-    return encrypt_vault_payload(existing, cdir)
+    # Persist first; only update environment after successful vault write
+    vault_path = encrypt_vault_payload(existing, cdir)
+    for k, v in values.items():
+        clean_v = str(v).strip()
+        if k.endswith("_KEY") and clean_v.startswith("Bearer "):
+            clean_v = clean_v[7:].strip()
+        os.environ[k] = clean_v
+    return vault_path
 
 
 def clear_vault() -> None:

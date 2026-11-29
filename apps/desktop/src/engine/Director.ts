@@ -42,6 +42,7 @@ const AGENT_STATE_TO_BEHAVIOR: Record<AgentState, string | null> = {
 export class Director {
   private engine: PetEngine;
   private rafId: number | null = null;
+  private _idleTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
   private _running = false;
   private _agentState: AgentState = 'IDLE';
   private _behaviorsSuspended = false;
@@ -70,6 +71,10 @@ export class Director {
     this._running = false;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.rafId = null;
+    if (this._idleTimeoutHandle !== null) {
+      clearTimeout(this._idleTimeoutHandle);
+      this._idleTimeoutHandle = null;
+    }
     this._abortCurrent();
   }
 
@@ -155,7 +160,9 @@ export class Director {
 
     if (isIdle) {
       // Idle / sleeping: throttle rAF loop to ~120ms to keep CPU/GPU < 2% and reduce thermal load
-      setTimeout(() => {
+      if (this._idleTimeoutHandle !== null) clearTimeout(this._idleTimeoutHandle);
+      this._idleTimeoutHandle = setTimeout(() => {
+        this._idleTimeoutHandle = null;
         if (this._running) this.rafId = requestAnimationFrame(this._loop);
       }, 120);
     } else {

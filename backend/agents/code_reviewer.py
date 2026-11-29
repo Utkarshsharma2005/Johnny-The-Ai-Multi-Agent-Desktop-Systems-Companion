@@ -9,8 +9,9 @@ Operates on `workspace_manager.active_path`:
 """
 
 import json
-import py_compile
+import os
 import re
+import shutil
 import subprocess
 import uuid
 from pathlib import Path
@@ -91,8 +92,11 @@ def _scan_file_static(file_path: Path, ws: Path) -> List[Dict[str, Any]]:
     # Python syntax check
     if file_path.suffix == ".py":
         try:
-            py_compile.compile(str(file_path), doraise=True)
-        except py_compile.PyCompileError as err:
+            # Compile in memory to avoid writing .pyc bytecode caches
+            with open(file_path, "rb") as _f:
+                _src = _f.read()
+            compile(_src, str(file_path), "exec")
+        except SyntaxError as err:
             issues.append({
                 "id": f"issue-{uuid.uuid4().hex[:8]}",
                 "severity": "critical",
@@ -142,16 +146,37 @@ async def analyze_workspace_changes(
             changed_files = [str(resolved.relative_to(ws)) if resolved.is_relative_to(ws) else str(resolved)]
             diff_text = resolved.read_text(encoding="utf-8", errors="replace")[:8000]
     elif is_git and commit_hash:
-        show_res = _run_git(["show", "--stat", "--patch", commit_hash], ws)
+        # Validate commit_hash: resolve to a canonical 40-char SHA to block option-injection
+        verify_res = _run_git(["rev-parse", "--verify", f"{commit_hash}^{{commit}}"], ws)
+        if verify_res.returncode != 0 or not verify_res.stdout.strip():
+            return {"error": f"Cannot resolve commit '{commit_hash}' in this repository."}
+        safe_hash = verify_res.stdout.strip()
+        show_res = _run_git(["show", "--stat", "--patch", safe_hash], ws)
         diff_text = show_res.stdout[:10000]
-        names_res = _run_git(["diff-tree", "--no-commit-id", "--name-only", "-r", commit_hash], ws)
-        changed_files = [f.strip() for f in names_res.stdout.splitlines() if f.strip()]
+        names_res = _run_git(["diff-tree", "--no-commit-id", "-z", "--name-only", "-r", safe_hash], ws)
+        changed_files = [f for f in names_res.stdout.split("\x00") if f.strip()]
     elif is_git:
         d1 = _run_git(["diff", "--cached"], ws).stdout
         d2 = _run_git(["diff"], ws).stdout
         diff_text = (d1 + "\n" + d2).strip()[:10000]
-        st = _run_git(["status", "--short"], ws).stdout
-        changed_files = [line[3:].strip() for line in st.splitlines() if len(line) >= 4]
+        # Use -z (NUL-delimited) + --untracked-files=all for complete, unquoted paths
+        st = _run_git(["status", "-z", "--untracked-files=all"], ws).stdout
+        # Porcelain -z: each record is "XY path\0" (renamed: "XY path\0orig\0")
+        raw_entries = [e for e in st.split("\x00") if e]
+        changed_files = []
+        skip_next = False
+        for entry in raw_entries:
+            if skip_next:
+                skip_next = False
+                continue
+            if len(entry) < 4:
+                continue
+            xy = entry[:2]
+            path = entry[3:]
+            changed_files.append(path)
+            # Rename records (R or C in either XY position) have an extra NUL-sep orig path
+            if "R" in xy or "C" in xy:
+                skip_next = True
 
     # If no uncommitted diff, scan top source files in project
     if not changed_files:
@@ -246,17 +271,40 @@ def apply_code_fix(file_path: str, original_snippet: str, fixed_snippet: str) ->
     if original_snippet not in content:
         raise ValueError("Original snippet no longer matches file contents; re-run review to refresh.")
 
+    # Reject ambiguous matches — multiple occurrences could patch the wrong one
+    if content.count(original_snippet) > 1:
+        raise ValueError(
+            "Original snippet appears more than once in this file; cannot safely patch without line context. "
+            "Re-run review with a narrower target_file and line range."
+        )
+
     updated = content.replace(original_snippet, fixed_snippet, 1)
-    target.write_text(updated, encoding="utf-8")
+
+    # Atomic write via temp file in same directory to protect against partial writes
+    import tempfile
+    tmp_fd, tmp_path_str = tempfile.mkstemp(dir=target.parent, prefix=".patch_tmp_")
+    try:
+        with os.fdopen(tmp_fd, "w", encoding="utf-8") as tf:
+            tf.write(updated)
+    except Exception:
+        try:
+            os.unlink(tmp_path_str)
+        except OSError:
+            pass
+        raise
+
+    shutil.move(tmp_path_str, str(target))
 
     # Verify syntax after patching
     syntax_ok = True
     syntax_msg = "Applied cleanly."
     if target.suffix == ".py":
         try:
-            py_compile.compile(str(target), doraise=True)
+            with open(target, "rb") as _vf:
+                _vsrc = _vf.read()
+            compile(_vsrc, str(target), "exec")
             syntax_msg = "Patch applied and Python syntax verified."
-        except py_compile.PyCompileError as err:
+        except SyntaxError as err:
             # Rollback broken patch
             target.write_text(content, encoding="utf-8")
             syntax_ok = False

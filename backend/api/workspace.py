@@ -15,13 +15,13 @@ class SelectWorkspaceRequest(BaseModel):
 
 
 @router.get("/current")
-async def get_current_workspace():
+def get_current_workspace():
     """Returns the currently selected project directory, git info, and recent projects."""
     return workspace_manager.get_info()
 
 
 @router.post("/select")
-async def select_workspace(req: SelectWorkspaceRequest):
+def select_workspace(req: SelectWorkspaceRequest):
     """Switches Johnny's active project root to the specified local folder."""
     try:
         return workspace_manager.set_workspace(req.path)

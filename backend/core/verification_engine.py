@@ -28,11 +28,19 @@ class VerificationEngine:
     to ensure code modifications satisfy requirements before marking tasks complete.
     """
 
+    @staticmethod
+    def _resolve_target(target_path: str) -> str:
+        if target_path == ".":
+            from backend.core.workspace import workspace_manager
+            return str(workspace_manager.active_path)
+        return target_path
+
     @classmethod
     def run_lint_check(cls, target_path: str = ".") -> VerificationCheckResult:
         """
         Runs Python syntax compilation checks on all .py files in target_path.
         """
+        target_path = cls._resolve_target(target_path)
         start_time = time.perf_counter()
         errors = []
         checked_count = 0
@@ -61,6 +69,7 @@ class VerificationEngine:
         """
         Executes unit test suite via Pytest.
         """
+        target_path = cls._resolve_target(target_path)
         start_time = time.perf_counter()
         python_exec = sys.executable  # Use active python virtual environment
 

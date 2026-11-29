@@ -131,11 +131,17 @@ class PersistentMemoryTier:
         self._save()
 
     def delete(self, item_id: str) -> bool:
-        if item_id in self._items:
-            del self._items[item_id]
+        if item_id not in self._items:
+            return False
+        # Save first; only remove from memory if persistence succeeds
+        item_backup = self._items.pop(item_id)
+        try:
             self._save()
-            return True
-        return False
+        except Exception:
+            # Restore the item so it is not silently lost
+            self._items[item_id] = item_backup
+            raise
+        return True
 
     def get_all(self) -> List[MemoryItem]:
         return list(self._items.values())
