@@ -77,6 +77,7 @@ export interface SkillWheelProps {
   onToggleWheel?: () => void;
   onNavigate?: (route: ConsoleRoute) => void;
   onTriggerAction?: (actionId: string) => void;
+  onStartDrag?: () => void;
   onOrbMouseEnter?: () => void;
   onOrbMouseLeave?: () => void;
   // Legacy compatibility props for PetLayer.tsx
@@ -142,12 +143,15 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
   onToggleWheel = () => {},
   onNavigate = () => {},
   onTriggerAction = () => {},
+  onStartDrag,
   onOrbMouseEnter,
   onOrbMouseLeave,
 }) => {
   const [activeQuadrant, setActiveQuadrant] = useState<string | null>(null);
   const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
   const closeHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didDragRef = useRef(false);
 
   const handleHoverEnter = (quadrantId?: string) => {
     if (closeHoverTimerRef.current) {
@@ -492,14 +496,40 @@ export const SkillWheel: React.FC<SkillWheelProps> = ({
             })}
         </div>
 
-        {/* Central Juno Core Orb (60px idle / 64px wheel open) */}
+        {/* Central Juno Core Orb (60px idle / 64px wheel open, draggable) */}
         <button
           type="button"
           className="juno-core-orb"
-          onClick={onToggleWheel}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            dragStartRef.current = { x: e.clientX, y: e.clientY };
+            didDragRef.current = false;
+          }}
+          onPointerMove={(e) => {
+            if (!dragStartRef.current || e.buttons !== 1 || didDragRef.current) return;
+            const dist = Math.hypot(
+              e.clientX - dragStartRef.current.x,
+              e.clientY - dragStartRef.current.y
+            );
+            if (dist > 5) {
+              didDragRef.current = true;
+              dragStartRef.current = null;
+              onStartDrag?.();
+            }
+          }}
+          onPointerUp={() => {
+            dragStartRef.current = null;
+          }}
+          onClick={() => {
+            if (didDragRef.current) {
+              didDragRef.current = false;
+              return;
+            }
+            onToggleWheel();
+          }}
           onMouseEnter={onOrbMouseEnter}
           onMouseLeave={onOrbMouseLeave}
-          aria-label={isOpen ? 'Close Juno Skill Wheel' : 'Open Juno Skill Wheel'}
+          aria-label={isOpen ? 'Close Juno Skill Wheel' : 'Open Juno Skill Wheel (drag to move)'}
         >
           {/* Live Progress / Telemetry Ring */}
           <svg className="juno-telemetry-ring" viewBox="0 0 72 72">

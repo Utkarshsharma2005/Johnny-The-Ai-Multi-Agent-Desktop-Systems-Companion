@@ -1,22 +1,23 @@
 .juno-anchor {
   position: fixed;
-  bottom: 28px;
-  right: 28px;
+  inset: 0;
+  display: grid;
+  place-items: center;
   z-index: 85;
   pointer-events: none;
-  transition: bottom 220ms ease, right 220ms ease;
 }
 
-/* Shift inward when wheel is open so orbital pills never clip off-screen */
 .juno-anchor.is-open {
-  bottom: 84px;
-  right: 84px;
+  inset: 0;
 }
 
 .juno-stage {
   --juno-accent: #f59e0b;
   --juno-glow: rgba(245, 158, 11, 0.35);
-  position: relative;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   width: 340px;
   height: 340px;
   display: grid;

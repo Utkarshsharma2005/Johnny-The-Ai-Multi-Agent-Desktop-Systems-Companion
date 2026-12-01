@@ -24,6 +24,22 @@ function setIgnoreCursorEvents(ignore: boolean) {
   }
 }
 
+function setWindowBounds(width: number, height: number, margin: number = 28, keepCenter: boolean = true) {
+  const w = window as any;
+  const invoke = w.__TAURI__?.core?.invoke || w.__TAURI_INTERNALS__?.invoke;
+  if (typeof invoke === 'function') {
+    invoke('set_window_bounds', { width, height, margin, keepCenter }).catch(() => {});
+  }
+}
+
+function startWindowDrag() {
+  const w = window as any;
+  const invoke = w.__TAURI__?.core?.invoke || w.__TAURI_INTERNALS__?.invoke;
+  if (typeof invoke === 'function') {
+    invoke('start_dragging').catch(() => {});
+  }
+}
+
 export function App() {
   const [isConsoleOpen, setIsConsoleOpen] = useState(false);
   const [isWheelOpen, setIsWheelOpen] = useState(false);
@@ -139,17 +155,20 @@ export function App() {
     window.dispatchEvent(new CustomEvent('agent_state_changed', { detail: { state: derivedJunoState } }));
   }, [derivedJunoState, setJunoState]);
 
-  /* ── Sync appMode (keep window interactive so Juno orb clicks always work) ── */
+  /* ── Sync appMode + tight OS window bounds so background apps stay usable ── */
   useEffect(() => {
     setIgnoreCursorEvents(false);
-    if (isConsoleOpen) {
+    if (isConsoleOpen || showApiSetup) {
       setAppMode('CONSOLE_OPEN');
+      setWindowBounds(1220, 820, 24, false);
     } else if (isWheelOpen) {
       setAppMode('WHEEL_OPEN');
+      setWindowBounds(360, 360, 28, true);
     } else {
       setAppMode('PET_IDLE');
+      setWindowBounds(110, 110, 28, true);
     }
-  }, [isConsoleOpen, isWheelOpen, setAppMode]);
+  }, [isConsoleOpen, isWheelOpen, showApiSetup, setAppMode]);
 
   /* ── Live task progress (0-100) from active DAG steps ─────────── */
   const taskProgress = useMemo(() => {
@@ -282,6 +301,7 @@ export function App() {
           onToggleWheel={handleToggleWheel}
           onNavigate={handleNavigate}
           onTriggerAction={handleTriggerAction}
+          onStartDrag={startWindowDrag}
         />
       )}
 

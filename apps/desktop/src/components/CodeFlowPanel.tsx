@@ -608,6 +608,44 @@ export const CodeFlowPanel: React.FC<CodeFlowPanelProps> = ({
         </div>
       )}
 
+      {/* Real Engineering / Audit Synthesis Report */}
+      {currentTask?.synthesis_report && (
+        <div
+          style={{
+            background: '#17171A',
+            border: '1px solid rgba(48, 209, 88, 0.3)',
+            borderRadius: 12,
+            padding: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Sparkles size={16} color="#30D158" />
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#F4F4F5' }}>
+              Engineering & Security Analysis Report
+            </span>
+          </div>
+          <div
+            style={{
+              fontSize: 12.5,
+              lineHeight: 1.6,
+              color: '#E4E4E7',
+              whiteSpace: 'pre-wrap',
+              maxHeight: 340,
+              overflowY: 'auto',
+              padding: 12,
+              borderRadius: 8,
+              background: '#111113',
+              border: '1px solid #26262A',
+            }}
+          >
+            {currentTask.synthesis_report}
+          </div>
+        </div>
+      )}
+
       {/* ── Phase 3: Closed-Loop Verification & Real Logs ── */}
       {currentVerification && (
         <div

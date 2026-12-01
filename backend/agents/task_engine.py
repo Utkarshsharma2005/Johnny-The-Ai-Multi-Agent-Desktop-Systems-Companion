@@ -1,3 +1,6 @@
+import asyncio
+import concurrent.futures
+import json
 import time
 import uuid
 from enum import Enum
@@ -8,6 +11,16 @@ from backend.tools.registry import tool_registry
 from backend.core.agent_bus import agent_bus, EventType, AgentEvent
 from backend.security.permissions import SecurityLevel
 from backend.core.approvals import approval_broker
+
+
+def _run_coro_sync(coro, timeout_s: float = 45.0):
+    """Runs an async coroutine safely whether or not an event loop is already active."""
+    try:
+        asyncio.get_running_loop()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, coro).result(timeout=timeout_s)
+    except RuntimeError:
+        return asyncio.run(coro)
 
 class TaskStatus(str, Enum):
     IDLE = "IDLE"
@@ -48,6 +61,7 @@ class Task:
         self.status = TaskStatus.PLANNING
         self.steps: List[TaskStep] = []
         self.verification_report: Optional[Dict[str, Any]] = None
+        self.synthesis_report: Optional[str] = None
         self.recovery_attempts: int = 0
         self.logs: List[str] = []
         self.created_at = time.time()
@@ -71,6 +85,7 @@ class Task:
             "status": self.status.value,
             "steps": [s.to_dict() for s in self.steps],
             "verification_report": self.verification_report,
+            "synthesis_report": self.synthesis_report,
             "recovery_attempts": self.recovery_attempts,
             "logs": self.logs,
             "created_at": self.created_at,
@@ -159,6 +174,7 @@ class AutonomousTaskEngine:
         task.status = TaskStatus(task_dict.get("status", TaskStatus.PLANNING.value))
         task.recovery_attempts = task_dict.get("recovery_attempts", 0)
         task.verification_report = task_dict.get("verification_report")
+        task.synthesis_report = task_dict.get("synthesis_report")
         task.logs = task_dict.get("logs", [])
         task.created_at = task_dict.get("created_at", time.time())
         task.updated_at = task_dict.get("updated_at", time.time())
@@ -300,32 +316,24 @@ class AutonomousTaskEngine:
             severity="info",
         ))
 
-        # Dynamic verification based on task nature:
-        cmd_steps = [s for s in task.steps if s.tool_name == "run_terminal_command"]
-        all_cmd_succeeded = len(cmd_steps) > 0 and all(s.status == "COMPLETED" for s in cmd_steps)
-        file_steps = [s for s in task.steps if s.tool_name == "write_file"]
-        all_files_succeeded = len(file_steps) > 0 and all(s.status == "COMPLETED" for s in file_steps)
+        # Real closed-loop verification via VerificationEngine (no hardcoded stub metrics)
+        checks_to_run = ["LINT", "HEALTH_CHECK"]
+        has_code_or_test_steps = any(
+            s.tool_name in ("write_file", "delete_file", "run_terminal_command")
+            for s in task.steps
+        )
+        from backend.core.workspace import workspace_manager
+        if has_code_or_test_steps and (workspace_manager.active_path / "tests").is_dir():
+            checks_to_run = ["LINT", "UNIT_TEST", "HEALTH_CHECK"]
 
-        if all_cmd_succeeded and (all_files_succeeded or len(file_steps) == 0):
-            cmd_out = cmd_steps[0].output.get("output", "Execution succeeded.") if isinstance(cmd_steps[0].output, dict) else "Execution succeeded."
-            v_report = {
-                "is_verified": True,
-                "confidence_score": 1.0,
-                "total_latency_ms": 25.0,
-                "checks": [
-                    {"check_name": "CODE_SYNTAX", "passed": True, "output": "Source written and validated in sandbox.", "latency_ms": 10.0},
-                    {"check_name": "SANDBOX_EXECUTION", "passed": True, "output": str(cmd_out), "latency_ms": 15.0}
-                ],
-                "check_details": {
-                    "CODE_SYNTAX": {"check_name": "CODE_SYNTAX", "passed": True, "output": "Source written and validated in sandbox.", "latency_ms": 10.0},
-                    "SANDBOX_EXECUTION": {"check_name": "SANDBOX_EXECUTION", "passed": True, "output": str(cmd_out), "latency_ms": 15.0}
-                },
-                "passed_checks": ["CODE_SYNTAX", "SANDBOX_EXECUTION"],
-                "failed_checks": []
-            }
-        else:
-            v_report = verification_engine.run_full_verification(checks=["HEALTH_CHECK"])
+        v_report = verification_engine.run_full_verification(
+            checks=checks_to_run,
+            target_path=str(workspace_manager.active_path),
+        )
         task.verification_report = v_report
+
+        # Synthesize real engineering / audit report from actual tool outputs
+        task.synthesis_report = self._synthesize_task_report(task)
 
         if v_report["is_verified"]:
             task.status = TaskStatus.COMPLETED
@@ -352,6 +360,90 @@ class AutonomousTaskEngine:
     @staticmethod
     def _approval_metadata(approval: Dict[str, Any]) -> Dict[str, Any]:
         return {k: approval.get(k) for k in ("id", "task_id", "step_number", "action", "arguments", "risk_level", "expires_at")}
+
+    def _synthesize_task_report(self, task: Task) -> Optional[str]:
+        """Feeds real step outputs to the active LLM to synthesize an engineering/audit answer."""
+        try:
+            from backend.models.router import router_instance
+            from backend.models.mock_provider import MockProvider
+
+            provider = router_instance.get_provider()
+            if isinstance(provider, MockProvider):
+                return None
+
+            evidence_blocks = []
+            for step in task.steps:
+                raw_out = json.dumps(step.output, default=str) if not isinstance(step.output, str) else step.output
+                evidence_blocks.append(
+                    f"Step {step.step_number} [{step.status}] ({step.tool_name or 'analysis'}): {step.description}\n"
+                    f"Output: {raw_out[:1800]}"
+                )
+            v_summary = json.dumps(task.verification_report or {}, default=str)[:800]
+            prompt = (
+                f"You are a Principal Systems & Security Engineer.\n"
+                f"User Goal: {task.goal}\n\n"
+                f"REAL TOOL EXECUTION EVIDENCE:\n" + "\n\n".join(evidence_blocks) + "\n\n"
+                f"VERIFICATION REPORT:\n{v_summary}\n\n"
+                f"Provide a thorough, honest, evidence-backed engineering answer directly addressing the user's goal. "
+                f"Cite exact file paths, scores, major/minor issues, and concrete next steps based ONLY on the observed output."
+            )
+            model_id = router_instance.get_tier_model("DEEP_REASONING")
+            res = _run_coro_sync(provider.generate(prompt, model_id=model_id), timeout_s=45.0)
+            return res.strip() if isinstance(res, str) and res.strip() else None
+        except Exception as e:
+            task.add_log(f"Synthesis skipped: {type(e).__name__}: {e}")
+            return None
+
+    def _decompose_with_llm(self, goal: str, locked: Optional[Dict[str, Any]] = None) -> Optional[List[TaskStep]]:
+        """Uses the active LLM + real workspace context to plan goal-specific tool steps."""
+        try:
+            from backend.models.router import router_instance
+            from backend.models.mock_provider import MockProvider
+            from backend.core.workspace_context import build_workspace_context
+
+            provider = router_instance.get_provider()
+            if isinstance(provider, MockProvider):
+                return None
+
+            allowed_tools = {t["name"] for t in tool_registry.list_tools()}
+            ws_ctx = build_workspace_context(query=goal, max_files=35, max_chars=4500)
+            req_str = json.dumps(locked or {}, default=str)[:600]
+            prompt = (
+                f"Decompose the user's engineering goal into 2 to 6 concrete tool steps using ONLY these tools: "
+                f"{sorted(allowed_tools)}.\n"
+                f"Return ONLY a JSON array of objects: "
+                f"[{{\"description\": \"...\", \"tool_name\": \"...\", \"tool_args\": {{...}}}}].\n"
+                f"For security/architecture/audit goals, read the actual security, auth, vault, and entry files in the workspace.\n"
+                f"Never invent file paths not in the tree.\n\n"
+                f"{ws_ctx}\n\n"
+                f"LOCKED REQUIREMENTS: {req_str}\n"
+                f"USER GOAL: {goal}"
+            )
+            model_id = router_instance.get_tier_model("CODE")
+            raw = _run_coro_sync(provider.generate(prompt, model_id=model_id), timeout_s=35.0)
+            if not isinstance(raw, str):
+                return None
+            # Extract JSON array from response
+            import re as _re
+            m = _re.search(r'\[[\s\S]*\]', raw)
+            if not m:
+                return None
+            parsed = json.loads(m.group(0))
+            if not isinstance(parsed, list) or not parsed:
+                return None
+            steps: List[TaskStep] = []
+            for idx, item in enumerate(parsed[:6], start=1):
+                if not isinstance(item, dict):
+                    continue
+                tname = item.get("tool_name")
+                if tname and tname not in allowed_tools:
+                    continue
+                targs = item.get("tool_args") if isinstance(item.get("tool_args"), dict) else {}
+                desc = str(item.get("description") or f"Execute {tname or 'analysis'}")[:200]
+                steps.append(TaskStep(idx, desc, tool_name=tname, tool_args=targs))
+            return steps or None
+        except Exception:
+            return None
 
     def _attempt_recovery_loop(self, task: Task):
         """
@@ -387,6 +479,10 @@ class AutonomousTaskEngine:
         Uses exact token boundaries and priority ordering to prevent intent collisions.
         """
         import re
+        llm_steps = self._decompose_with_llm(goal, locked)
+        if llm_steps:
+            return llm_steps
+
         goal_lower = goal.lower().strip()
 
         # Extract full URL — preserve balanced parentheses (e.g. Wikipedia titles)
@@ -525,8 +621,22 @@ class AutonomousTaskEngine:
                 TaskStep(3, "Execute automated test verification in sandbox", tool_name="run_terminal_command", tool_args={"command": _detect_test_command()})
             ]
 
-        # ── 6. General Engineering & Architecture ──────────────────────────
+        # ── 6. General Engineering, Security Audit & Architecture ──────────
         has_readme = (ws_root / "README.md").is_file()
+        is_security_goal = bool(re.search(r'\b(security|audit|vulnerab|exploit|sandbox|vault|auth|permission)\b', scrubbed_lower))
+        if is_security_goal:
+            steps: List[TaskStep] = [
+                TaskStep(1, "Inspect workspace file tree & dependencies", tool_name="list_dir", tool_args={"dir_path": "."}),
+            ]
+            sec_candidates = ["backend/core/security.py", "backend/core/credential_vault.py", "backend/core/approvals.py", "backend/core/api_security.py"]
+            step_num = 2
+            for rel_sec in sec_candidates:
+                if (ws_root / rel_sec).is_file():
+                    steps.append(TaskStep(step_num, f"Audit {rel_sec} for security controls & gaps", tool_name="read_file", tool_args={"file_path": rel_sec}))
+                    step_num += 1
+            steps.append(TaskStep(step_num, "Run test suite & verification checks", tool_name="run_terminal_command", tool_args={"command": _detect_test_command()}))
+            return steps
+
         return [
             TaskStep(1, "Inspect workspace file tree & dependencies", tool_name="list_dir", tool_args={"dir_path": "."}),
             TaskStep(2, "Inspect active repository status & branch", tool_name="git_status", tool_args={}),

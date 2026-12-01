@@ -129,6 +129,7 @@ export interface TaskState {
   status: 'PLANNING' | 'EXECUTION' | 'VERIFYING' | 'RECOVERING' | 'COMPLETED' | 'FAILED';
   steps: TaskStepState[];
   verification_report?: VerificationReport | null;
+  synthesis_report?: string | null;
   recovery_attempts: number;
   logs: string[];
   created_at: number;

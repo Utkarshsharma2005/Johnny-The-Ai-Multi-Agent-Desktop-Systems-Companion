@@ -11,6 +11,7 @@
  */
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { WorkspaceSelector } from './WorkspaceSelector';
 import {
   Brain,
   Gavel,
@@ -279,7 +280,7 @@ export const MultiAgentPanel: React.FC = () => {
   const [agentReport, setAgentReport] = useState('');
   const [askingAgents, setAskingAgents] = useState(false);
   const [deliberationData, setDeliberationData] = useState<any | null>(null);
-  const [autoExecute, setAutoExecute] = useState(true);
+  const [autoExecute, setAutoExecute] = useState(false);
   const [executingPlan, setExecutingPlan] = useState(false);
   const [executionResult, setExecutionResult] = useState<any | null>(null);
 
@@ -528,13 +529,17 @@ export const MultiAgentPanel: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 'var(--j-r-md)', background: 'var(--j-surface-elevated)', border: '1px solid var(--j-border-divider)', boxShadow: '0 4px 16px rgba(0,0,0,0.35)' }}>
+      <WorkspaceSelector />
+
+      <div style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 'var(--j-r-md)', background: 'var(--j-surface-elevated)', border: '1px solid var(--j-border-divider)', boxShadow: '0 4px 16px rgba(0,0,0,0.35)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--j-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--j-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <span>🧠</span> Multi-Agent Swarm Deliberation
           </div>
-          <span style={{ fontSize: 9, color: 'var(--j-text-secondary)', background: 'var(--j-canvas-primary)', padding: '2px 8px', borderRadius: 999, border: '1px solid var(--j-border-divider)' }}>
-            3 Active LLMs
+          <span style={{ fontSize: 10, color: '#30D158', background: 'rgba(48,209,88,0.1)', padding: '2px 8px', borderRadius: 999, border: '1px solid rgba(48,209,88,0.25)' }}>
+            {deliberationData?.opinions?.length
+              ? `${deliberationData.opinions.length} LLMs · Workspace-Grounded`
+              : 'Multi-LLM · Workspace-Grounded'}
           </span>
         </div>
         <textarea value={agentPrompt} onChange={(e) => setAgentPrompt(e.target.value)} maxLength={8000}
@@ -608,10 +613,13 @@ export const MultiAgentPanel: React.FC = () => {
                     opacity: !deliberationData?.synthesized_recommendation?.trim() ? 0.5 : 1,
                   }}
                 >
-                  {executingPlan ? 'Executing in Sandbox…' : '⚡ Execute Decision'}
+                  {executingPlan ? 'Executing in Sandbox…' : '⚡ Approve & Execute Changes'}
                 </button>
               </div>
-              <div style={{ fontSize: 11, color: 'var(--j-text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.5, maxHeight: 180, overflowY: 'auto' }}>
+              <div style={{ fontSize: 10.5, color: '#A1A1AA' }}>
+                Review the peer-debated synthesis and proposed changes below before granting execution permission.
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--j-text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.55, maxHeight: 240, overflowY: 'auto' }}>
                 {deliberationData.synthesized_recommendation}
               </div>
 

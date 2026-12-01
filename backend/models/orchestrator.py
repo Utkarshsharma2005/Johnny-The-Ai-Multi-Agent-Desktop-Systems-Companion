@@ -4,8 +4,10 @@ import logging
 from collections import deque
 from typing import List, Dict, Any, Optional, Deque
 from backend.models.base import ModelProvider
+from backend.models.mock_provider import MockProvider
 from backend.models.router import router_instance
 from backend.core.config import settings
+from backend.core.workspace_context import build_workspace_context
 from backend.core.agent_bus import agent_bus, AgentEvent, EventType
 from backend.core.evidence_merger import (
     EvidenceMerger, ModelOpinion, MergedEvidenceReport, calibrate_confidence
@@ -22,9 +24,38 @@ class MultimodelOrchestrator:
     """
 
     def __init__(self, provider: Optional[ModelProvider] = None):
-        self.provider = provider or router_instance.get_provider()
+        self._explicit_provider = provider
         # Use a bounded deque to cap RAM usage in long-running sessions
         self.history: Deque[MergedEvidenceReport] = deque(maxlen=_MAX_HISTORY)
+
+    @property
+    def provider(self) -> ModelProvider:
+        # Always resolve live provider so newly configured API keys take effect immediately
+        return self._explicit_provider or router_instance.get_provider()
+
+    def _resolve_target_models(self, models: Optional[List[str]]) -> List[str]:
+        if models:
+            return models
+        catalog = router_instance.get_available_models()
+        dynamic_ids = [
+            m["id"]
+            for m in catalog
+            if isinstance(m, dict) and m.get("id") and m.get("id") != "auto"
+        ]
+        # Pick up to 3 distinct models from the active user's catalog
+        unique: List[str] = []
+        for mid in dynamic_ids:
+            if mid not in unique:
+                unique.append(mid)
+            if len(unique) >= 3:
+                break
+        if len(unique) >= 2:
+            return unique
+        return [
+            settings.NEMOTRON_MODEL_ID,
+            settings.LIGHTNING_MODEL_ID,
+            settings.LAGUNA_MODEL_ID,
+        ]
 
     async def deliberate(
         self,
@@ -56,23 +87,35 @@ class MultimodelOrchestrator:
         history: Optional[List[dict]] = None,
     ) -> MergedEvidenceReport:
         """
-        Dispatches prompt concurrently across selected model ensemble using asyncio.gather.
+        Dispatches prompt + real local workspace context concurrently across
+        active models, then runs a peer-review synthesis round so agents
+        debate findings and reach a concrete decision.
         """
-        target_models = models or [
-            settings.NEMOTRON_MODEL_ID,
-            settings.LIGHTNING_MODEL_ID,
-            settings.LAGUNA_MODEL_ID
-        ]
+        active_provider = self.provider
+        target_models = self._resolve_target_models(models)
+        is_mock = isinstance(active_provider, MockProvider)
+
+        ws_context = "" if is_mock else build_workspace_context(query=query)
+        grounded_prompt = (
+            f"You are one of several specialist AI engineering agents reviewing the user's local project.\n"
+            f"Base every claim strictly on the real workspace files and git state below.\n"
+            f"Do NOT invent files or behavior. If code changes are needed, propose exact file paths and edits "
+            f"(the user will review and manually approve before execution).\n\n"
+            f"{ws_context}\n\n"
+            f"USER REQUEST:\n{query}"
+            if ws_context
+            else query
+        )
 
         async def query_model(model_id: str) -> ModelOpinion:
             start = time.perf_counter()
             short_name = model_id.split("/")[-1]
             agent_bus.publish_thought(
                 agent=short_name,
-                content=f"Deliberating on: {query[:120]}...",
+                content=f"Inspecting workspace & deliberating on: {query[:120]}...",
             )
             try:
-                raw_res = await self.provider.generate(query, model_id=model_id, history=history)
+                raw_res = await active_provider.generate(grounded_prompt, model_id=model_id, history=history)
                 elapsed = (time.perf_counter() - start) * 1000.0
                 assertions = EvidenceMerger.parse_assertions(raw_res)
                 agent_bus.publish_thought(
@@ -90,7 +133,7 @@ class MultimodelOrchestrator:
             except Exception as e:
                 elapsed = (time.perf_counter() - start) * 1000.0
                 log.warning("Multi-agent model query error for %s: %s", model_id, e)
-                friendly_err = "Model response temporarily unavailable"
+                friendly_err = f"Model response unavailable ({type(e).__name__})"
                 agent_bus.publish(AgentEvent(
                     type=EventType.AGENT_RESULT,
                     agent=short_name,
@@ -108,6 +151,36 @@ class MultimodelOrchestrator:
 
         opinions = await asyncio.gather(*[query_model(m) for m in target_models])
         report = EvidenceMerger.merge_opinions(query, "ensemble", list(opinions))
+
+        # Round 2: Real peer-review synthesis across all valid agent opinions
+        valid_ops = [op for op in opinions if op.confidence > 0.0 and not op.raw_output.startswith("[")]
+        if not is_mock and len(valid_ops) >= 2:
+            lead_model = valid_ops[0].model_id
+            peer_brief = "\n\n".join(
+                f"=== AGENT ({op.model_id.split('/')[-1]}, confidence {op.confidence:.0%}) ===\n{op.raw_output[:1600]}"
+                for op in valid_ops
+            )
+            debate_prompt = (
+                f"You are the Lead Synthesis Architect reconciling {len(valid_ops)} peer agent analyses of the local workspace.\n"
+                f"User Request: {query}\n\n"
+                f"{peer_brief}\n\n"
+                f"Produce a clear, structured final decision:\n"
+                f"1. **Verified Project Summary / Answer** (grounded in actual workspace files)\n"
+                f"2. **Agreements & Disagreements Across Agents**\n"
+                f"3. **Recommended Next Action / Code Changes** (specify exact files & edits; note that execution awaits user approval)"
+            )
+            try:
+                agent_bus.publish_debate(
+                    agent=valid_ops[0].model_id.split("/")[-1],
+                    target=valid_ops[1].model_id.split("/")[-1],
+                    content=f"Cross-examining {len(valid_ops)} agent reports to reach a final consensus decision...",
+                    severity="info",
+                )
+                synth = await active_provider.generate(debate_prompt, model_id=lead_model)
+                if synth and synth.strip():
+                    report.synthesized_recommendation = synth.strip()
+            except Exception as e:
+                log.warning("Round-2 synthesis failed: %s", e)
 
         # Broadcast multi-agent consensus or debate to the live bus
         if len(opinions) >= 2:

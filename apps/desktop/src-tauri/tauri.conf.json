@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "Johnny Desktop AI Pet",
-        "width": 1280,
-        "height": 860,
-        "minWidth": 480,
-        "minHeight": 500,
+        "width": 110,
+        "height": 110,
+        "minWidth": 110,
+        "minHeight": 110,
         "resizable": true,
         "fullscreen": false,
         "transparent": true,
