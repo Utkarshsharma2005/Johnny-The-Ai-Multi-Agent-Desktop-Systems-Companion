@@ -1,30 +1,48 @@
 /**
- * App.tsx — Root component for Johnny Desktop AI Pet.
+ * App.tsx — Root component for Johnny Desktop AI Companion.
  *
  * Architecture:
- *  - PetLayer owns the physics engine + rAF loop + drag + skill wheel.
- *  - ChatConsole is the slide-in panel (existing component, now styled by tokens).
- *  - VisionBadge shows screen intelligence cooldown near the pet.
- *  - agentState is derived from backend activity and forwarded to PetLayer
- *    so the pet's behavior reacts to what Johnny is actually doing.
- *
- * Console position: fixed right-side panel, vertically centered.
- * When opened, the pet receives a "step-away" hint via the Director.
+ *  - SkillWheel renders the concentric glassmorphic Juno orb + radial wheel.
+ *  - ChatConsole is the resizable 3-panel console (Chat, Code, Agents, Tools, Browser, System).
+ *  - useJunoStore + useAgentState keep Juno's state and appMode synchronized with backend activity.
  */
 
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { PetLayer }         from './components/PetLayer';
-import { ChatConsole }      from './components/ChatConsole';
-import { PermissionModal }  from './components/PermissionModal';
+import { SkillWheel, type ConsoleRoute } from './components/SkillWheel';
+import { ChatConsole } from './components/ChatConsole';
+import { PermissionModal } from './components/PermissionModal';
 import { ApiKeySetupModal } from './components/ApiKeySetupModal';
-import { useJohnnyApi }     from './hooks/useJohnnyApi';
-import type { AgentState }  from './engine/Director';
+import { useJohnnyApi } from './hooks/useJohnnyApi';
+import { useAgentState } from './hooks/useAgentState';
+import { useJunoStore, type JunoState } from './store/junoStore';
+
+function setIgnoreCursorEvents(ignore: boolean) {
+  const w = window as any;
+  const invoke = w.__TAURI__?.core?.invoke || w.__TAURI_INTERNALS__?.invoke;
+  if (typeof invoke === 'function') {
+    invoke('set_ignore_cursor_events', { ignore }).catch(() => {});
+  }
+}
 
 export function App() {
   const [isConsoleOpen, setIsConsoleOpen] = useState(false);
-  const [activeTab, setActiveTab]         = useState<string>('chat');
-  const [character, setCharacter]         = useState<string>(() => localStorage.getItem('johnny_character') || 'spongebob');
-  const [showApiSetup, setShowApiSetup]   = useState(false);
+  const [isWheelOpen, setIsWheelOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>('chat');
+  const [showApiSetup, setShowApiSetup] = useState(false);
+
+  const [activeBranch, setActiveBranch] = useState<string>('main');
+  const [interruptedTasksCount, setInterruptedTasksCount] = useState<number>(0);
+  const [pendingApproval, setPendingApproval] = useState<boolean>(false);
+
+  const junoState = useJunoStore((s) => s.junoState);
+  const currentPet = useJunoStore((s) => s.currentPet);
+  const setJunoState = useJunoStore((s) => s.setJunoState);
+  const setPet = useJunoStore((s) => s.setPet);
+  const setAppMode = useJunoStore((s) => s.setAppMode);
+
+  useAgentState();
+
+  const api = useJohnnyApi();
 
   useEffect(() => {
     fetch('http://127.0.0.1:8000/api/v1/credentials/status')
@@ -37,109 +55,235 @@ export function App() {
       .catch(() => {});
   }, []);
 
-  const handleSelectCharacter = useCallback((char: string) => {
-    setCharacter(char);
-    localStorage.setItem('johnny_character', char);
+  /* ── Real workspace branch, interrupted tasks & pending approvals ── */
+  const refreshWheelMeta = useCallback(() => {
+    fetch('http://127.0.0.1:8000/api/v1/workspace/current')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.branch) setActiveBranch(d.branch);
+      })
+      .catch(() => {});
+
+    fetch('http://127.0.0.1:8000/api/v1/persistence/interrupted')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d)) setInterruptedTasksCount(d.length);
+      })
+      .catch(() => {});
+
+    fetch('http://127.0.0.1:8000/api/v1/agent-bus/permissions')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const list = Array.isArray(d) ? d : d?.pending;
+        if (Array.isArray(list)) setPendingApproval(list.length > 0);
+      })
+      .catch(() => {});
   }, []);
 
-  const api = useJohnnyApi();
+  useEffect(() => {
+    refreshWheelMeta();
+    window.addEventListener('johnny:workspace-changed', refreshWheelMeta);
+    return () => window.removeEventListener('johnny:workspace-changed', refreshWheelMeta);
+  }, [refreshWheelMeta, api.tasksList.length]);
 
-  /* ── Derive AgentState from backend activity ──────────────────── */
-  const agentState: AgentState = useMemo(() => {
+  /* ── Derive JunoState + Task Severity from real backend activity ── */
+  const taskSeverity: 'low' | 'medium' | 'high' | 'critical' = useMemo(() => {
+    const complexity = api.latestTelemetry?.adaptive_fusion?.complexity ?? 0;
+    const tier = api.latestTelemetry?.adaptive_fusion?.tier;
+    if (
+      api.activeTask?.status === 'FAILED' ||
+      pendingApproval ||
+      (api.activeTask?.recovery_attempts ?? 0) > 0
+    ) {
+      return 'critical';
+    }
+    if (
+      complexity >= 0.7 ||
+      tier === 'DEEP_REASONING' ||
+      api.activeTask?.status === 'RECOVERING' ||
+      interruptedTasksCount > 0 ||
+      Boolean(api.browserStatus?.is_connected && api.browserStatus?.active_url)
+    ) {
+      return 'high';
+    }
+    if (
+      api.isProcessing ||
+      api.activeTask?.status === 'PLANNING' ||
+      api.activeTask?.status === 'EXECUTION' ||
+      api.activeTask?.status === 'VERIFYING' ||
+      complexity >= 0.35
+    ) {
+      return 'medium';
+    }
+    return 'low';
+  }, [api.isProcessing, api.activeTask, api.latestTelemetry, api.browserStatus, pendingApproval, interruptedTasksCount]);
+
+  const derivedJunoState: JunoState = useMemo(() => {
+    if (api.activeTask?.status === 'FAILED') return 'ERROR';
+    if (api.activeTask?.status === 'RECOVERING') return 'DIZZY';
     if (api.isProcessing) return 'THINKING';
     if (
       api.activeTask?.status === 'EXECUTION' ||
-      api.activeTask?.status === 'PLANNING'  ||
+      api.activeTask?.status === 'PLANNING' ||
       api.activeTask?.status === 'VERIFYING'
-    ) return 'WORKING';
-    if (api.activeTask?.status === 'COMPLETED') return 'COMPLETED';
-    if (api.activeTask?.status === 'FAILED')    return 'ERROR';
+    ) {
+      return 'WORKING';
+    }
+    if (pendingApproval) return 'CURIOUS';
+    if (api.activeTask?.status === 'COMPLETED') return 'SUCCESS';
     return 'IDLE';
-  }, [api.isProcessing, api.activeTask]);
+  }, [api.isProcessing, api.activeTask, pendingApproval]);
 
-  /* ── Speech bubble text ───────────────────────────────────────── */
-  const speechText = useMemo(() => {
-    if (api.isProcessing)                          return 'Thinking with Llama 70B…';
-    if (api.activeTask?.status === 'PLANNING')     return `Planning task…`;
-    if (api.activeTask?.status === 'EXECUTION')    return `Executing: ${api.activeTask.goal.slice(0, 40)}`;
-    if (api.activeTask?.status === 'VERIFYING')    return 'Verifying results…';
-    if (api.activeTask?.status === 'COMPLETED')    return '✅ Task complete!';
-    if (api.activeTask?.status === 'FAILED')       return '❌ Something went wrong. Check the console.';
-    if (api.browserStatus?.active_url)             return `Browsing: ${api.browserStatus.active_url}`;
-    if (api.screenState?.mode === 'ATTENTIVE')     return 'Watching your screen…';
-    return isConsoleOpen
-      ? 'Console open — ask me anything!'
-      : 'Click me to open the console 🐾';
-  }, [api, isConsoleOpen]);
+  useEffect(() => {
+    setJunoState(derivedJunoState);
+    window.dispatchEvent(new CustomEvent('agent_state_changed', { detail: { state: derivedJunoState } }));
+  }, [derivedJunoState, setJunoState]);
+
+  /* ── Sync appMode (keep window interactive so Juno orb clicks always work) ── */
+  useEffect(() => {
+    setIgnoreCursorEvents(false);
+    if (isConsoleOpen) {
+      setAppMode('CONSOLE_OPEN');
+    } else if (isWheelOpen) {
+      setAppMode('WHEEL_OPEN');
+    } else {
+      setAppMode('PET_IDLE');
+    }
+  }, [isConsoleOpen, isWheelOpen, setAppMode]);
+
+  /* ── Live task progress (0-100) from active DAG steps ─────────── */
+  const taskProgress = useMemo(() => {
+    const steps = api.activeTask?.steps;
+    if (!steps || steps.length === 0) return api.isProcessing ? 35 : 0;
+    const done = steps.filter((s) => s.status === 'COMPLETED').length;
+    return Math.round((done / steps.length) * 100);
+  }, [api.activeTask, api.isProcessing]);
 
   /* ── Console open / close ─────────────────────────────────────── */
   const openConsole = useCallback((tab?: string) => {
+    setIsWheelOpen(false);
     if (tab) setActiveTab(tab);
     setIsConsoleOpen(true);
-  }, []);
-
-  const toggleConsole = useCallback(() => {
-    setIsConsoleOpen((prev) => !prev);
   }, []);
 
   const closeConsole = useCallback(() => {
     setIsConsoleOpen(false);
   }, []);
 
-  /* ── Skill wheel actions ──────────────────────────────────────── */
-  const handleOpenConsole  = useCallback((tab?: string) => openConsole(tab || 'chat'), [openConsole]);
-  const handleOpenTasks    = useCallback(() => openConsole('tasks'),    [openConsole]);
-  const handleOpenMemory   = useCallback(() => openConsole('memory'),   [openConsole]);
-  const handleOpenTools    = useCallback(() => openConsole('tools'),    [openConsole]);
-  const handleOpenSettings = useCallback(() => openConsole('settings'), [openConsole]);
-  const handleTriggerVision = useCallback(async () => {
-    await api.triggerScreenCapture(true, 'Manual vision trigger from skill wheel');
-  }, [api]);
+  /* ── Wheel toggle (focuses console instead if console is open) ── */
+  const handleToggleWheel = useCallback(() => {
+    if (isConsoleOpen) {
+      const consoleEl = document.getElementById('chat-console');
+      if (consoleEl) {
+        consoleEl.style.zIndex = '100';
+        consoleEl.focus();
+        consoleEl.classList.add('console-flash');
+        setTimeout(() => consoleEl.classList.remove('console-flash'), 500);
+      }
+      return;
+    }
+    setIsWheelOpen((prev) => !prev);
+  }, [isConsoleOpen]);
 
-  /* ── 3-Mode Notification State ────────────────────────────────── */
-  // Green:  IDLE / Ready
-  // Yellow: Medium / Complex task (Planning, Execution, Verifying, Processing)
-  // Red:    Hard / Frequent Browser / Critical Task / Error
-  const notificationMode: 'green' | 'yellow' | 'red' = useMemo(() => {
-    if (
-      agentState === 'ERROR' ||
-      api.activeTask?.status === 'FAILED' ||
-      Boolean(api.browserStatus?.is_connected && api.browserStatus?.active_url)
-    ) {
-      return 'red';
-    }
-    if (
-      api.isProcessing ||
-      agentState === 'WORKING' ||
-      agentState === 'THINKING' ||
-      api.activeTask?.status === 'PLANNING' ||
-      api.activeTask?.status === 'EXECUTION' ||
-      api.activeTask?.status === 'VERIFYING'
-    ) {
-      return 'yellow';
-    }
-    return 'green';
-  }, [agentState, api.isProcessing, api.activeTask, api.browserStatus]);
+  /* ── Global Ctrl+Space shortcut ───────────────────────────────── */
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.code === 'Space') {
+        if (e.repeat) return;
+        e.preventDefault();
+        handleToggleWheel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleToggleWheel]);
+
+  /* ── Listen for custom open-console-tab events ────────────────── */
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.tab) openConsole(detail.tab);
+    };
+    window.addEventListener('open-console-tab', handler);
+    return () => window.removeEventListener('open-console-tab', handler);
+  }, [openConsole]);
+
+  const handleNavigate = useCallback(
+    (route: ConsoleRoute) => {
+      openConsole(route);
+    },
+    [openConsole]
+  );
+
+  const handleTriggerAction = useCallback(
+    async (actionId: string) => {
+      setIsWheelOpen(false);
+      switch (actionId) {
+        case 'screen:advise':
+          try {
+            await fetch('http://127.0.0.1:8000/api/v1/screen/advise', { method: 'POST' });
+          } catch {}
+          openConsole('screen');
+          break;
+        case 'screen:capture':
+          await api.triggerScreenCapture(true, 'Manual vision trigger from Juno Skill Wheel');
+          break;
+        case 'workspace:switch':
+          openConsole('code');
+          break;
+        case 'persistence:resume':
+          try {
+            const res = await fetch('http://127.0.0.1:8000/api/v1/persistence/interrupted');
+            if (res.ok) {
+              const list = await res.json();
+              if (Array.isArray(list) && list.length > 0 && list[0]?.id) {
+                await fetch(`http://127.0.0.1:8000/api/v1/persistence/resume/${list[0].id}`, {
+                  method: 'POST',
+                });
+                await api.fetchTasks();
+                refreshWheelMeta();
+              }
+            }
+          } catch {}
+          openConsole('code');
+          break;
+        case 'vault:open':
+          setShowApiSetup(true);
+          break;
+        case 'system:gc':
+          try {
+            await fetch('http://127.0.0.1:8000/api/v1/system/gc', { method: 'POST' });
+          } catch {}
+          openConsole('system');
+          break;
+        case 'pet:toggle':
+          setPet(currentPet === 'juno' ? 'spongebob' : 'juno');
+          break;
+        default:
+          openConsole('chat');
+      }
+    },
+    [api, currentPet, openConsole, refreshWheelMeta, setPet]
+  );
 
   return (
     <>
-      {/* ── Pet Overlay (always present, physics-driven) ───────────── */}
-      <PetLayer
-        agentState={agentState}
-        speechText={speechText}
-        character={character}
-        isConsoleOpen={isConsoleOpen}
-        notificationMode={notificationMode}
-        onToggleConsole={toggleConsole}
-        onOpenConsole={handleOpenConsole}
-        onTriggerVision={handleTriggerVision}
-        onOpenTasks={handleOpenTasks}
-        onOpenMemory={handleOpenMemory}
-        onOpenTools={handleOpenTools}
-        onOpenSettings={handleOpenSettings}
-        onSelectCharacter={handleSelectCharacter}
-        onTerminateTasks={api.terminateAllTasks}
-      />
+      {/* ── Juno Concentric Glass Skill Wheel (hidden while console is open) ── */}
+      {!isConsoleOpen && (
+        <SkillWheel
+          isOpen={isWheelOpen}
+          junoState={junoState}
+          currentPet={currentPet}
+          activeBranch={activeBranch}
+          interruptedTasksCount={interruptedTasksCount}
+          pendingApproval={pendingApproval}
+          taskProgress={taskProgress}
+          taskSeverity={taskSeverity}
+          onToggleWheel={handleToggleWheel}
+          onNavigate={handleNavigate}
+          onTriggerAction={handleTriggerAction}
+        />
+      )}
 
       {/* ── Console panel (slide-in from right, glass design) ──────── */}
       <div
@@ -193,13 +337,15 @@ export function App() {
           onStopGenerating={api.stopGenerating}
           onClose={closeConsole}
           defaultTab={activeTab}
-          character={character}
-          onSelectCharacter={handleSelectCharacter}
+          character={currentPet}
+          onSelectCharacter={(char) => setPet(char === 'spongebob' ? 'spongebob' : 'juno')}
           onOpenApiSetup={() => setShowApiSetup(true)}
         />
       </div>
+
       {/* ── Permission Modal (always-on, appears when agent needs approval) ── */}
       <PermissionModal />
+
       {/* ── First-run / Credential Vault Setup Modal ── */}
       <ApiKeySetupModal
         isOpen={showApiSetup}

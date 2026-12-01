@@ -1,35 +1,37 @@
-/**
- * SkillWheel.tsx — Phase 8 Juno 280px Radial Action Wheel.
- *
- * Architecture:
- *  - 280px diameter circular wheel (#17171A, 1px solid #26262A, no blue gradients).
- *  - Center: Juno emotion SVG (112x112) reflecting live agentState with CSS animations.
- *  - Inner Ring: 4 primary 64px circular buttons (Chat, Code, Agents, Console).
- *  - Outer Ring: Contextual sub-actions revealed on hover/focus of an inner button.
- *  - Full keyboard support: Arrow keys to navigate, Enter to select, Esc to close.
- */
-
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   MessageSquare,
-  Eye,
-  Globe,
-  Wrench,
-  Database,
-  Terminal,
-  Users,
-  Settings,
-  OctagonAlert,
-  X,
+  Code2,
+  Cpu,
+  Sliders,
   Sparkles,
-  ArrowLeft,
-  CheckCircle2,
-  ClipboardCheck,
+  Eye,
+  GitBranch,
+  ShieldCheck,
+  RotateCcw,
+  Terminal,
+  Globe,
+  Brain,
+  KeyRound,
   Activity,
+  Bot,
+  Camera,
 } from 'lucide-react';
-import type { AgentState } from '../engine/Director';
-import type { PetPosition } from '../engine/PetEngine';
-import { playWheelSound } from '../engine/wheelSounds';
+import type { JunoState } from '../store/junoStore';
+import './SkillWheel.css';
+
+export type { JunoState };
+
+export type ConsoleRoute =
+  | 'chat'
+  | 'code'
+  | 'review'
+  | 'verify'
+  | 'agents'
+  | 'tools'
+  | 'browser'
+  | 'system'
+  | 'memory';
 
 export type WheelAction =
   | 'chat'
@@ -44,556 +46,534 @@ export type WheelAction =
   | 'verify'
   | 'telemetry';
 
-interface SkillWheelProps {
-  character: string;
+interface SubAction {
+  id: string;
+  label: string;
+  shortcut?: string;
+  icon: React.ReactNode;
+  badge?: string;
+  accent?: 'cyan' | 'emerald' | 'amber' | 'rose';
+  onSelect: () => void;
+}
+
+interface QuadrantConfig {
+  id: 'north' | 'east' | 'south' | 'west';
+  label: string;
+  angle: number;
+  icon: React.ReactNode;
+  defaultRoute: ConsoleRoute;
+  subActions: SubAction[];
+}
+
+export interface SkillWheelProps {
+  isOpen?: boolean;
+  junoState?: JunoState;
+  currentPet?: 'juno' | 'spongebob';
+  activeBranch?: string;
+  interruptedTasksCount?: number;
+  pendingApproval?: boolean;
+  taskProgress?: number;
+  taskSeverity?: 'low' | 'medium' | 'high' | 'critical';
+  onToggleWheel?: () => void;
+  onNavigate?: (route: ConsoleRoute) => void;
+  onTriggerAction?: (actionId: string) => void;
+  onOrbMouseEnter?: () => void;
+  onOrbMouseLeave?: () => void;
+  // Legacy compatibility props for PetLayer.tsx
+  character?: string;
   onSelectCharacter?: (char: string) => void;
-  onAction: (action: WheelAction) => void;
-  onClose: () => void;
-  agentState: AgentState;
+  onAction?: (action: WheelAction) => void;
+  onClose?: () => void;
+  agentState?: string;
   notificationMode?: 'green' | 'yellow' | 'red';
   onTerminateTasks?: () => Promise<boolean>;
-  onPetPosition: (callback: (position: PetPosition) => void) => () => void;
+  onPetPosition?: (callback: (position: any) => void) => () => void;
 }
 
-interface SubActionDef {
-  id: WheelAction | 'characters';
-  label: string;
-  icon: React.ReactNode;
-}
-
-interface InnerButtonDef {
-  id: 'chat' | 'code' | 'agents' | 'console';
-  label: string;
-  primaryAction: WheelAction;
-  angle: number; // degrees clockwise from top (0 = top, 90 = right, 180 = bottom, 270 = left)
-  icon: React.ReactNode;
-  tooltip: string;
-  subActions: SubActionDef[];
-}
-
-const INNER_BUTTONS: InnerButtonDef[] = [
-  {
-    id: 'chat',
-    label: 'Chat',
-    primaryAction: 'chat',
-    angle: 0,
-    icon: <MessageSquare size={18} />,
-    tooltip: 'Open Chat Console',
-    subActions: [
-      { id: 'vision', label: 'Vision', icon: <Eye size={12} /> },
-      { id: 'browser', label: 'Browser', icon: <Globe size={12} /> },
-    ],
-  },
-  {
-    id: 'code',
-    label: 'Code',
-    primaryAction: 'tasks',
-    angle: 90,
-    icon: <Terminal size={18} />,
-    tooltip: 'Autonomous DAG & Code Review',
-    subActions: [
-      { id: 'tasks', label: 'New Task', icon: <Terminal size={12} /> },
-      { id: 'verify', label: 'Verify', icon: <CheckCircle2 size={12} /> },
-      { id: 'requirements', label: 'Specs', icon: <ClipboardCheck size={12} /> },
-    ],
-  },
-  {
-    id: 'agents',
-    label: 'Agents',
-    primaryAction: 'orchestration',
-    angle: 180,
-    icon: <Users size={18} />,
-    tooltip: 'Multi-Agent Council',
-    subActions: [
-      { id: 'orchestration', label: 'View Fleet', icon: <Users size={12} /> },
-      { id: 'memory', label: 'Memory', icon: <Database size={12} /> },
-    ],
-  },
-  {
-    id: 'console',
-    label: 'Console',
-    primaryAction: 'settings',
-    angle: 270,
-    icon: <Settings size={18} />,
-    tooltip: 'System, Tools & Telemetry',
-    subActions: [
-      { id: 'tools', label: 'Tools', icon: <Wrench size={12} /> },
-      { id: 'telemetry', label: 'Telemetry', icon: <Activity size={12} /> },
-      { id: 'settings', label: 'System', icon: <Settings size={12} /> },
-      { id: 'characters', label: 'Persona', icon: <Sparkles size={12} /> },
-    ],
-  },
-];
-
-const CHARACTERS = [
-  { id: 'albedo', name: 'Albedo' },
-  { id: 'deadpool', name: 'Deadpool' },
-  { id: 'klee', name: 'Klee' },
-  { id: 'spongebob', name: 'SpongeBob' },
-];
-
-const WHEEL_DIAMETER = 280;
-const WHEEL_RADIUS = WHEEL_DIAMETER / 2; // 140px
-const INNER_RING_RADIUS = 96; // Distance from center to each 64px button center
-
-const FACE_MAP: Record<AgentState, string> = {
-  IDLE: 'idle',
-  THINKING: 'thinking',
-  WORKING: 'working',
-  COMPLETED: 'success',
-  ERROR: 'error',
-};
-
-const ANIMATION_MAP: Record<AgentState, string> = {
-  IDLE: 'j-juno-float 3s ease-in-out infinite',
-  THINKING: 'j-juno-bob 0.8s ease-in-out infinite',
-  WORKING: 'j-juno-wiggle 0.4s ease-in-out infinite',
-  COMPLETED: 'j-juno-jump 0.6s ease-in-out 2',
-  ERROR: 'j-juno-droop 0.4s ease forwards',
-};
-
-function polarToXY(radius: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return {
-    x: radius * Math.cos(rad),
-    y: radius * Math.sin(rad),
+/**
+ * Generates an SVG annular sector (donut slice) path for pixel-accurate hover hit areas.
+ */
+function describeArcSector(
+  cx: number,
+  cy: number,
+  innerR: number,
+  outerR: number,
+  startAngleDeg: number,
+  endAngleDeg: number
+): string {
+  const toRad = (deg: number) => ((deg - 90) * Math.PI) / 180;
+  const startOuter = {
+    x: cx + outerR * Math.cos(toRad(startAngleDeg)),
+    y: cy + outerR * Math.sin(toRad(startAngleDeg)),
   };
+  const endOuter = {
+    x: cx + outerR * Math.cos(toRad(endAngleDeg)),
+    y: cy + outerR * Math.sin(toRad(endAngleDeg)),
+  };
+  const startInner = {
+    x: cx + innerR * Math.cos(toRad(endAngleDeg)),
+    y: cy + innerR * Math.sin(toRad(endAngleDeg)),
+  };
+  const endInner = {
+    x: cx + innerR * Math.cos(toRad(startAngleDeg)),
+    y: cy + innerR * Math.sin(toRad(startAngleDeg)),
+  };
+
+  const largeArc = endAngleDeg - startAngleDeg <= 180 ? 0 : 1;
+
+  return [
+    `M ${startOuter.x} ${startOuter.y}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${endOuter.x} ${endOuter.y}`,
+    `L ${startInner.x} ${startInner.y}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${endInner.x} ${endInner.y}`,
+    'Z',
+  ].join(' ');
 }
 
 export const SkillWheel: React.FC<SkillWheelProps> = ({
-  character = 'albedo',
-  onSelectCharacter,
-  onAction,
-  onClose,
-  agentState,
-  notificationMode = 'green',
-  onTerminateTasks,
-  onPetPosition,
+  isOpen = false,
+  junoState = 'IDLE',
+  currentPet = 'juno',
+  activeBranch = 'main',
+  interruptedTasksCount = 0,
+  pendingApproval = false,
+  taskProgress = 0,
+  taskSeverity = 'low',
+  onToggleWheel = () => {},
+  onNavigate = () => {},
+  onTriggerAction = () => {},
+  onOrbMouseEnter,
+  onOrbMouseLeave,
 }) => {
-  const [activeIdx, setActiveIdx] = useState<number>(0);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [showCharacters, setShowCharacters] = useState(false);
-  const [terminating, setTerminating] = useState(false);
-  const [wheelScale, setWheelScale] = useState(1);
-  const [imgSrc, setImgSrc] = useState(`/juno/State=juno_${FACE_MAP[agentState] || 'idle'}.svg`);
+  const [activeQuadrant, setActiveQuadrant] = useState<string | null>(null);
+  const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
+  const closeHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const ref = useRef<HTMLDivElement>(null);
-  const lastPosition = useRef<PetPosition>({ x: 0, y: 0, size: 96 });
-
-  useEffect(() => {
-    const face = FACE_MAP[agentState] || 'idle';
-    setImgSrc(`/juno/State=juno_${face}.svg`);
-  }, [agentState]);
-
-  // Keyboard navigation (Arrow keys, Enter, Esc) + click outside to close
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (showCharacters) return;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        playWheelSound('hover');
-        setActiveIdx((prev) => {
-          const next = (prev + 1) % INNER_BUTTONS.length;
-          setHoveredIdx(next);
-          return next;
-        });
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        playWheelSound('hover');
-        setActiveIdx((prev) => {
-          const next = (prev - 1 + INNER_BUTTONS.length) % INNER_BUTTONS.length;
-          setHoveredIdx(next);
-          return next;
-        });
-      }
-    };
-
-    const clickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    const timer = setTimeout(() => {
-      window.addEventListener('mousedown', clickOutside);
-    }, 60);
-
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('mousedown', clickOutside);
-    };
-  }, [activeIdx, onAction, onClose, showCharacters]);
-
-  // Clamp wheel to viewport around PetEngine's live position
-  useEffect(() => {
-    const placeWheel = (position: PetPosition, scale: number) => {
-      const element = ref.current;
-      if (!element) return;
-      const radius = (WHEEL_RADIUS + 48) * scale;
-      const centerX = position.x + position.size / 2;
-      const centerY = position.y + position.size / 2;
-      const clampCenter = (value: number, extent: number, max: number) =>
-        max <= extent * 2 ? max / 2 : Math.max(extent, Math.min(max - extent, value));
-      const offsetX = clampCenter(centerX, radius + 8, window.innerWidth) - centerX;
-      const offsetY = clampCenter(centerY, radius + 8, window.innerHeight) - centerY;
-      element.style.left = `calc(50% + ${offsetX}px)`;
-      element.style.top = `calc(50% + ${offsetY}px)`;
-    };
-
-    const updatePosition = (position = lastPosition.current) => {
-      lastPosition.current = position;
-      placeWheel(position, wheelScale);
-    };
-
-    const updateScale = () => {
-      const maxExtent = (WHEEL_RADIUS + 48) * 2;
-      const scale = Math.max(0.5, Math.min(1, (Math.min(window.innerWidth, window.innerHeight) - 16) / maxExtent));
-      setWheelScale(scale);
-      placeWheel(lastPosition.current, scale);
-    };
-
-    const unsubscribe = onPetPosition(updatePosition);
-    updateScale();
-    window.addEventListener('resize', updateScale);
-    return () => {
-      unsubscribe();
-      window.removeEventListener('resize', updateScale);
-    };
-  }, [onPetPosition, wheelScale]);
-
-  const handleTerminate = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (terminating) return;
-    setTerminating(true);
-    try {
-      await onTerminateTasks?.();
-    } finally {
-      setTimeout(() => setTerminating(false), 800);
+  const handleHoverEnter = (quadrantId?: string) => {
+    if (closeHoverTimerRef.current) {
+      clearTimeout(closeHoverTimerRef.current);
+      closeHoverTimerRef.current = null;
+    }
+    if (quadrantId) {
+      setActiveQuadrant(quadrantId);
     }
   };
 
-  const focusedButton = hoveredIdx !== null ? INNER_BUTTONS[hoveredIdx] : null;
-  const statusDotColor =
-    notificationMode === 'red' ? '#EF4444' : notificationMode === 'yellow' ? '#F59E0B' : '#22C55E';
+  const handleHoverLeave = () => {
+    if (closeHoverTimerRef.current) clearTimeout(closeHoverTimerRef.current);
+    closeHoverTimerRef.current = setTimeout(() => {
+      setActiveQuadrant(null);
+    }, 120);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (closeHoverTimerRef.current) clearTimeout(closeHoverTimerRef.current);
+    };
+  }, []);
+
+  // Cursor-tracking eye parallax
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (junoState === 'NAP' || junoState === 'DIZZY') {
+        setEyeOffset({ x: 0, y: 0 });
+        return;
+      }
+      const centerX = window.innerWidth - 170;
+      const centerY = window.innerHeight - 170;
+      const dx = Math.max(-1, Math.min(1, (e.clientX - centerX) / 260));
+      const dy = Math.max(-1, Math.min(1, (e.clientY - centerY) / 260));
+      setEyeOffset({ x: dx * 3.5, y: dy * 2.8 });
+    };
+
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, [junoState]);
+
+  // Keyboard navigation when wheel is open
+  useEffect(() => {
+    if (!isOpen) {
+      setActiveQuadrant(null);
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onToggleWheel();
+      if (e.key === '1') onNavigate('chat');
+      if (e.key === '2') onNavigate('code');
+      if (e.key === '3') onNavigate('agents');
+      if (e.key === '4') onNavigate('system');
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onToggleWheel, onNavigate]);
+
+  const quadrants: QuadrantConfig[] = useMemo(
+    () => [
+      {
+        id: 'north',
+        label: 'Chat',
+        angle: 0,
+        icon: <MessageSquare size={14} />,
+        defaultRoute: 'chat',
+        subActions: [
+          {
+            id: 'quick-prompt',
+            label: 'Juno Mix Chat',
+            icon: <Sparkles size={13} />,
+            accent: 'cyan',
+            onSelect: () => onNavigate('chat'),
+          },
+          {
+            id: 'screen-advise',
+            label: 'Screen Advise',
+            icon: <Eye size={13} />,
+            badge: 'VISION',
+            onSelect: () => onTriggerAction('screen:advise'),
+          },
+          {
+            id: 'screen-capture',
+            label: 'Snap Context',
+            icon: <Camera size={13} />,
+            onSelect: () => onTriggerAction('screen:capture'),
+          },
+        ],
+      },
+      {
+        id: 'east',
+        label: 'Code',
+        angle: 90,
+        icon: <Code2 size={14} />,
+        defaultRoute: 'code',
+        subActions: [
+          {
+            id: 'workspace',
+            label: 'Workspace',
+            badge: activeBranch,
+            icon: <GitBranch size={13} />,
+            onSelect: () => onTriggerAction('workspace:switch'),
+          },
+          {
+            id: 'code-review',
+            label: 'AI Code Review',
+            icon: <ShieldCheck size={13} />,
+            accent: 'emerald',
+            onSelect: () => onNavigate('review'),
+          },
+          {
+            id: 'verify-suite',
+            label: 'Verify & Lint',
+            icon: <Activity size={13} />,
+            onSelect: () => onNavigate('verify'),
+          },
+          ...(interruptedTasksCount > 0
+            ? [
+                {
+                  id: 'resume-dag',
+                  label: 'Resume Task',
+                  badge: `${interruptedTasksCount}`,
+                  accent: 'amber' as const,
+                  icon: <RotateCcw size={13} />,
+                  onSelect: () => onTriggerAction('persistence:resume'),
+                },
+              ]
+            : []),
+        ],
+      },
+      {
+        id: 'south',
+        label: 'Agents',
+        angle: 180,
+        icon: <Cpu size={14} />,
+        defaultRoute: 'agents',
+        subActions: [
+          {
+            id: 'swarm-deliberate',
+            label: 'Swarm Council',
+            icon: <Cpu size={13} />,
+            accent: 'cyan',
+            onSelect: () => onNavigate('agents'),
+          },
+          {
+            id: 'tools-runner',
+            label: 'Sandbox Tools',
+            icon: <Terminal size={13} />,
+            badge: pendingApproval ? 'APPROVE' : undefined,
+            accent: pendingApproval ? 'rose' : undefined,
+            onSelect: () => onNavigate('tools'),
+          },
+          {
+            id: 'browser-auto',
+            label: 'Web Agent',
+            icon: <Globe size={13} />,
+            onSelect: () => onNavigate('browser'),
+          },
+        ],
+      },
+      {
+        id: 'west',
+        label: 'System',
+        angle: 270,
+        icon: <Sliders size={14} />,
+        defaultRoute: 'system',
+        subActions: [
+          {
+            id: 'second-brain',
+            label: '3-Tier Memory',
+            icon: <Brain size={13} />,
+            onSelect: () => onNavigate('memory'),
+          },
+          {
+            id: 'vault-keys',
+            label: 'API Vault',
+            badge: '0600',
+            icon: <KeyRound size={13} />,
+            onSelect: () => onTriggerAction('vault:open'),
+          },
+          {
+            id: 'telemetry-gc',
+            label: 'Telemetry & GC',
+            icon: <Activity size={13} />,
+            onSelect: () => onTriggerAction('system:gc'),
+          },
+          {
+            id: 'persona-switch',
+            label: 'Companion',
+            icon: <Bot size={13} />,
+            onSelect: () => onTriggerAction('pet:toggle'),
+          },
+        ],
+      },
+    ],
+    [activeBranch, interruptedTasksCount, pendingApproval, onNavigate, onTriggerAction]
+  );
+
+  const activeConfig = quadrants.find((q) => q.id === activeQuadrant);
+  // Desktop pet scale geometry:
+  // Inner cutout: 84px (r=42), Quadrant ring: 192px (r=96), Orbital arc: 292px (r=146)
+  const cx = 170;
+  const cy = 170;
+  const innerRadius = 42;
+  const midRadius = 96;
+  const outerRadius = 146;
+
+  // Live telemetry progress ring around the Juno core (64px orb -> 72px ring)
+  const ringRadius = 33;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const strokeDashoffset =
+    ringCircumference - (Math.min(100, Math.max(0, taskProgress)) / 100) * ringCircumference;
 
   return (
-    <div
-      ref={ref}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      style={{
-        position: 'absolute',
-        width: 0,
-        height: 0,
-        zIndex: 120,
-        pointerEvents: 'auto',
-        userSelect: 'none',
-        transform: `scale(${wheelScale})`,
-        transformOrigin: 'center center',
-      }}
-      role="menu"
-      aria-label="Juno Action Wheel"
-    >
-      {/* ── 280px Circular Wheel Surface ───────────────────────────── */}
+    <div className={`juno-anchor ${isOpen ? 'is-open' : 'is-idle'}`}>
       <div
-        style={{
-          position: 'absolute',
-          left: -WHEEL_RADIUS,
-          top: -WHEEL_RADIUS,
-          width: WHEEL_DIAMETER,
-          height: WHEEL_DIAMETER,
-          borderRadius: '50%',
-          background: '#17171A',
-          border: '1px solid #26262A',
-          boxShadow: '0 20px 48px rgba(0, 0, 0, 0.75)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
+        className={`juno-stage ${isOpen ? 'is-open' : 'is-idle'}`}
+        data-state={junoState.toLowerCase()}
+        data-severity={taskSeverity}
       >
-        {/* Subtle inner guide ring */}
+        {/* Concentric Glassmorphic Radial Wheel Shell */}
         <div
-          style={{
-            position: 'absolute',
-            width: 124,
-            height: 124,
-            borderRadius: '50%',
-            border: '1px solid #26262A',
-            pointerEvents: 'none',
-          }}
-        />
+          className="juno-wheel-shell"
+          aria-hidden={!isOpen}
+          onMouseLeave={handleHoverLeave}
+        >
+          <svg className="juno-wheel-svg" viewBox="0 0 340 340">
+            <defs>
+              <radialGradient id="wheelGlassGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="rgba(12, 15, 22, 0.94)" />
+                <stop offset="75%" stopColor="rgba(16, 20, 30, 0.90)" />
+                <stop offset="100%" stopColor="rgba(10, 12, 18, 0.86)" />
+              </radialGradient>
+            </defs>
 
-        {/* ── Center: Juno Emotion Face or Character Switcher ───────── */}
-        {!showCharacters ? (
-          <div
-            onClick={() => {
-              playWheelSound('select');
-              onAction('chat');
-            }}
-            title="Click to open Console"
-            style={{
-              width: 112,
-              height: 112,
-              borderRadius: '50%',
-              background: 'transparent',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              position: 'relative',
-              zIndex: 4,
-            }}
-          >
-            <img
-              src={imgSrc}
-              alt={`Juno (${agentState})`}
-              onError={() => setImgSrc('/juno/State=juno_idle.svg')}
-              style={{
-                width: 96,
-                height: 96,
-                objectFit: 'contain',
-                background: 'transparent',
-                animation: ANIMATION_MAP[agentState] || ANIMATION_MAP.IDLE,
-                pointerEvents: 'none',
-              }}
-            />
-
-            {/* Status indicator + Close/Stop controls */}
-            <div
-              style={{
-                position: 'absolute',
-                bottom: 2,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                background: '#111113',
-                border: '1px solid #26262A',
-                borderRadius: 999,
-                padding: '2px 7px',
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: '50%',
-                  background: statusDotColor,
-                }}
-                title={`State: ${agentState}`}
-              />
-              <span style={{ fontSize: 9, fontWeight: 600, color: '#A1A1AA', letterSpacing: 0.3 }}>
-                {agentState}
-              </span>
-              {notificationMode !== 'green' && onTerminateTasks && (
-                <button
-                  type="button"
-                  onClick={handleTerminate}
-                  disabled={terminating}
-                  title="Stop active tasks"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#EF4444',
-                    padding: 0,
-                    display: 'flex',
-                    cursor: terminating ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  <OctagonAlert size={10} />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onClose}
-                title="Close Wheel (Esc)"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#71717A',
-                  padding: 0,
-                  display: 'flex',
-                  cursor: 'pointer',
-                }}
+            {/* Outer Orbital Submenu Arc (r=146) */}
+            {activeConfig && (
+              <g
+                className="juno-orbital-arc"
+                onMouseEnter={() => handleHoverEnter()}
               >
-                <X size={10} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div
-            style={{
-              width: 120,
-              height: 120,
-              borderRadius: '50%',
-              background: '#111113',
-              border: '1px solid #26262A',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 10,
-              gap: 6,
-              zIndex: 5,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 600, color: '#F4F4F5' }}>
+                <path
+                  d={describeArcSector(
+                    cx,
+                    cy,
+                    midRadius + 4,
+                    outerRadius,
+                    activeConfig.angle - 58,
+                    activeConfig.angle + 58
+                  )}
+                  className="juno-orbital-bg"
+                />
+              </g>
+            )}
+
+            {/* 4 Primary Annular Quadrants (192px outer diameter, 84px inner cutout) */}
+            {quadrants.map((q) => {
+              const isHovered = activeQuadrant === q.id;
+              const path = describeArcSector(
+                cx,
+                cy,
+                innerRadius,
+                midRadius,
+                q.angle - 43.5,
+                q.angle + 43.5
+              );
+              return (
+                <path
+                  key={q.id}
+                  d={path}
+                  className={`juno-sector ${isHovered ? 'is-hovered' : ''}`}
+                  onMouseEnter={() => handleHoverEnter(q.id)}
+                  onClick={() => q.defaultRoute && onNavigate(q.defaultRoute)}
+                />
+              );
+            })}
+          </svg>
+
+          {/* Primary Quadrant Labels & Icons */}
+          {quadrants.map((q) => {
+            const rad = ((q.angle - 90) * Math.PI) / 180;
+            const labelR = 69;
+            const x = cx + labelR * Math.cos(rad);
+            const y = cy + labelR * Math.sin(rad);
+            const isHovered = activeQuadrant === q.id;
+
+            return (
               <button
+                key={q.id}
                 type="button"
-                onClick={() => setShowCharacters(false)}
-                style={{ background: 'none', border: 'none', color: '#A1A1AA', cursor: 'pointer', padding: 0, display: 'flex' }}
+                className={`juno-quadrant-node ${isHovered ? 'is-hovered' : ''}`}
+                style={{ left: `${x}px`, top: `${y}px` }}
+                onMouseEnter={() => handleHoverEnter(q.id)}
+                onFocus={() => handleHoverEnter(q.id)}
+                onClick={() => onNavigate(q.defaultRoute)}
               >
-                <ArrowLeft size={11} />
+                <span className="juno-quadrant-icon">{q.icon}</span>
+                <span className="juno-quadrant-label">{q.label}</span>
+                {q.id === 'east' && interruptedTasksCount > 0 && (
+                  <span className="juno-alert-pip amber" />
+                )}
+                {q.id === 'south' && pendingApproval && (
+                  <span className="juno-alert-pip rose" />
+                )}
               </button>
-              <span>Persona</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 4, width: '100%' }}>
-              {CHARACTERS.map((c) => {
-                const isActive = character === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectCharacter?.(c.id);
-                      setShowCharacters(false);
-                    }}
-                    style={{
-                      fontSize: 9,
-                      fontWeight: 600,
-                      padding: '4px 2px',
-                      borderRadius: 6,
-                      background: isActive ? '#F4F4F5' : '#1E1E22',
-                      color: isActive ? '#0A0A0B' : '#D4D4D8',
-                      border: '1px solid #2A2A2E',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {c.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+            );
+          })}
 
-        {/* ── Inner Ring: 4 Circular 64px Buttons ──────────────────── */}
-        {INNER_BUTTONS.map((btn, idx) => {
-          const pos = polarToXY(INNER_RING_RADIUS, btn.angle);
-          const isFocused = hoveredIdx === idx || (hoveredIdx === null && activeIdx === idx);
-
-          return (
-            <button
-              key={btn.id}
-              type="button"
-              role="menuitem"
-              title={btn.tooltip}
-              onMouseEnter={() => {
-                setHoveredIdx(idx);
-                setActiveIdx(idx);
-                playWheelSound('hover');
-              }}
-              onFocus={() => {
-                setHoveredIdx(idx);
-                setActiveIdx(idx);
-              }}
-              onClick={() => {
-                playWheelSound('select');
-                onAction(btn.primaryAction);
-              }}
-              style={{
-                position: 'absolute',
-                left: WHEEL_RADIUS + pos.x - 32,
-                top: WHEEL_RADIUS + pos.y - 32,
-                width: 64,
-                height: 64,
-                borderRadius: '50%',
-                background: isFocused ? '#27272A' : '#1E1E22',
-                border: `1px solid ${isFocused ? '#F4F4F5' : '#2E2E34'}`,
-                color: isFocused ? '#FFFFFF' : '#D4D4D8',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 3,
-                cursor: 'pointer',
-                transition: 'transform 140ms ease, background 140ms ease, border-color 140ms ease',
-                transform: isFocused ? 'scale(1.06)' : 'scale(1)',
-                zIndex: 3,
-              }}
-            >
-              {btn.icon}
-              <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: 0.2 }}>{btn.label}</span>
-            </button>
-          );
-        })}
-
-        {/* ── Outer Ring: Sub-Actions on Hover ─────────────────────── */}
-        {focusedButton && !showCharacters && (
-          <div
-            onMouseLeave={() => setHoveredIdx(null)}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              pointerEvents: 'none',
-            }}
-          >
-            {focusedButton.subActions.map((sub, sIdx) => {
-              const total = focusedButton.subActions.length;
-              const spread = 28;
-              const offsetAngle = (sIdx - (total - 1) / 2) * spread;
-              const subPos = polarToXY(WHEEL_RADIUS + 26, focusedButton.angle + offsetAngle);
+          {/* Orbital Submenu Pills along active outer arc */}
+          {activeConfig &&
+            activeConfig.subActions.map((sub, idx, arr) => {
+              const spread = 86;
+              const step = arr.length > 1 ? spread / (arr.length - 1) : 0;
+              const itemAngle =
+                arr.length === 1
+                  ? activeConfig.angle
+                  : activeConfig.angle - spread / 2 + idx * step;
+              const rad = ((itemAngle - 90) * Math.PI) / 180;
+              const subR = 123;
+              const x = cx + subR * Math.cos(rad);
+              const y = cy + subR * Math.sin(rad);
 
               return (
                 <button
                   key={sub.id}
                   type="button"
-                  onClick={() => {
-                    playWheelSound('select');
-                    if (sub.id === 'characters') {
-                      setShowCharacters(true);
-                    } else {
-                      onAction(sub.id);
-                    }
-                  }}
+                  className={`juno-sub-pill ${sub.accent ? `accent-${sub.accent}` : ''}`}
                   style={{
-                    position: 'absolute',
-                    left: WHEEL_RADIUS + subPos.x,
-                    top: WHEEL_RADIUS + subPos.y,
-                    transform: 'translate(-50%, -50%)',
-                    pointerEvents: 'auto',
-                    background: '#17171A',
-                    border: '1px solid #3F3F46',
-                    borderRadius: 999,
-                    padding: '4px 10px',
-                    color: '#F4F4F5',
-                    fontSize: 10,
-                    fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    whiteSpace: 'nowrap',
-                    cursor: 'pointer',
-                    boxShadow: '0 6px 16px rgba(0, 0, 0, 0.65)',
-                    zIndex: 6,
+                    left: `${x}px`,
+                    top: `${y}px`,
+                    animationDelay: `${idx * 24}ms`,
                   }}
+                  onMouseEnter={() => handleHoverEnter()}
+                  onClick={sub.onSelect}
                 >
-                  {sub.icon}
-                  <span>{sub.label}</span>
+                  <span className="juno-sub-icon">{sub.icon}</span>
+                  <span className="juno-sub-text">{sub.label}</span>
+                  {sub.badge && <span className="juno-sub-badge">{sub.badge}</span>}
                 </button>
               );
             })}
-          </div>
-        )}
+        </div>
+
+        {/* Central Juno Core Orb (60px idle / 64px wheel open) */}
+        <button
+          type="button"
+          className="juno-core-orb"
+          onClick={onToggleWheel}
+          onMouseEnter={onOrbMouseEnter}
+          onMouseLeave={onOrbMouseLeave}
+          aria-label={isOpen ? 'Close Juno Skill Wheel' : 'Open Juno Skill Wheel'}
+        >
+          {/* Live Progress / Telemetry Ring */}
+          <svg className="juno-telemetry-ring" viewBox="0 0 72 72">
+            <circle className="ring-track" cx="36" cy="36" r={ringRadius} />
+            {taskProgress > 0 && (
+              <circle
+                className="ring-progress"
+                cx="36"
+                cy="36"
+                r={ringRadius}
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={strokeDashoffset}
+              />
+            )}
+          </svg>
+
+          {currentPet === 'spongebob' ? (
+            <img
+              src="/assets/spongebob/walk1.png"
+              alt="SpongeBob"
+              width={42}
+              height={42}
+              draggable={false}
+              style={{ objectFit: 'contain', pointerEvents: 'none' }}
+            />
+          ) : (
+            <>
+              {/* Forehead Optical Status LED */}
+              <span className="juno-status-led" />
+
+              {/* Expressive Juno Eyes */}
+              <div
+                className="juno-face-rig"
+                style={{
+                  transform: `translate3d(${eyeOffset.x}px, ${eyeOffset.y}px, 0)`,
+                }}
+              >
+                {junoState === 'NAP' ? (
+                  <div className="juno-eyes-nap">
+                    <span className="nap-lid" />
+                    <span className="nap-lid" />
+                  </div>
+                ) : junoState === 'DIZZY' ? (
+                  <div className="juno-eyes-dizzy">
+                    <span className="dizzy-x">✕</span>
+                    <span className="dizzy-o" />
+                  </div>
+                ) : junoState === 'SUCCESS' ? (
+                  <div className="juno-eyes-happy">
+                    <span className="happy-arc" />
+                    <span className="happy-arc" />
+                  </div>
+                ) : junoState === 'ERROR' ? (
+                  <div className="juno-eyes-error">
+                    <span className="err-eye left" />
+                    <span className="err-eye right" />
+                  </div>
+                ) : (
+                  <div className="juno-eyes-active">
+                    <span className="juno-eye left">
+                      <span className="juno-pupil" />
+                    </span>
+                    <span className="juno-eye right">
+                      <span className="juno-pupil" />
+                    </span>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </button>
       </div>
     </div>
   );
 };
+
+export default SkillWheel;

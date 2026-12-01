@@ -1,0 +1,19 @@
+.juno-face { background: transparent; object-fit: contain; transition: transform 0.2s ease; }
+.juno-anim-idle { animation: junoFloat 3s ease-in-out infinite; }
+.juno-anim-thinking { animation: junoBob 0.8s ease-in-out infinite; }
+.juno-anim-working { animation: junoWiggle 0.4s ease-in-out infinite; }
+.juno-anim-tool_call { animation: junoWiggle 0.4s ease-in-out infinite; }
+.juno-anim-success { animation: junoJump 0.6s ease-in-out 2; }
+.juno-anim-error { animation: junoDroop 0.5s ease forwards; }
+.juno-anim-dizzy { animation: junoSpin 1s ease-in-out 2; }
+.juno-anim-nap { animation: junoBreathe 2.5s ease-in-out infinite; }
+.juno-anim-curious { animation: junoWiggle 0.6s ease-in-out infinite; }
+.juno-anim-wander { animation: junoFloat 2s ease-in-out infinite; }
+.juno-anim-peek { animation: junoFloat 3s ease-in-out infinite; }
+@keyframes junoFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes junoBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes junoWiggle { 0%,100% { transform: rotate(0deg); } 25% { transform: rotate(3deg); } 75% { transform: rotate(-3deg); } }
+@keyframes junoJump { 0% { transform: translateY(0) scale(1); } 40% { transform: translateY(-18px) scale(1.05); } 100% { transform: translateY(0) scale(1); } }
+@keyframes junoDroop { from { transform: translateY(0) rotate(0deg); } to { transform: translateY(4px) rotate(-4deg); opacity: 0.9; } }
+@keyframes junoSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes junoBreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.03); } }

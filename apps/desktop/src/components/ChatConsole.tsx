@@ -50,8 +50,9 @@ import { CodeFlowPanel } from './CodeFlowPanel';
 import { ChatMessageRenderer } from './ChatMessageRenderer';
 import { WorkspaceSelector } from './WorkspaceSelector';
 import { CodeReviewPanel } from './CodeReviewPanel';
+import { useJunoStore } from '../store/junoStore';
 
-export type ConsoleMode = 'chat' | 'code' | 'agents' | 'system';
+export type ConsoleMode = 'chat' | 'code' | 'agents' | 'tools' | 'browser' | 'system';
 
 // ── Model Options Registry ────────────────────────────────────────────────────
 interface ModelOptionItem {
@@ -493,20 +494,30 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
   onSelectCharacter,
   onOpenApiSetup,
 }) => {
-  // Map incoming tab to one of 4 primary modes: 'chat' | 'code' | 'agents' | 'system'
+  // Map incoming tab to console modes while keeping 'chat' as default fallback
   const mapTabToMode = (tab: string): ConsoleMode => {
-    if (tab === 'tasks' || tab === 'reqs' || tab === 'verify' || tab === 'code') return 'code';
+    if (tab === 'tasks' || tab === 'reqs' || tab === 'verify' || tab === 'review' || tab === 'code') return 'code';
     if (tab === 'models' || tab === 'agents') return 'agents';
+    if (tab === 'tools') return 'tools';
+    if (tab === 'browser') return 'browser';
     if (tab === 'settings' || tab === 'system' || tab === 'screen' || tab === 'memory' || tab === 'telemetry') return 'system';
     return 'chat';
   };
 
+  const currentPet = useJunoStore((s) => s.currentPet);
+  const setPet = useJunoStore((s) => s.setPet);
+
   const [mode, setMode] = useState<ConsoleMode>(() => mapTabToMode(defaultTab));
-  const [codeSubTab, setCodeSubTab] = useState<'flow' | 'review'>('flow');
+  const [codeSubTab, setCodeSubTab] = useState<'flow' | 'review' | 'verify'>(() =>
+    defaultTab === 'review' ? 'review' : defaultTab === 'verify' ? 'verify' : 'flow'
+  );
 
   useEffect(() => {
     if (defaultTab) {
       setMode(mapTabToMode(defaultTab));
+      if (defaultTab === 'review') setCodeSubTab('review');
+      else if (defaultTab === 'verify') setCodeSubTab('verify');
+      else if (defaultTab === 'code' || defaultTab === 'tasks' || defaultTab === 'reqs') setCodeSubTab('flow');
     }
   }, [defaultTab]);
   const [inputText, setInputText] = useState('');
@@ -758,6 +769,8 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
 
   return (
     <div
+      id="chat-console"
+      tabIndex={-1}
       style={{
         position: 'relative',
         display: 'flex',
@@ -1786,6 +1799,22 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
                   >
                     🔍 Code Review & Git
                   </button>
+                  <button
+                    onClick={() => setCodeSubTab('verify')}
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: 8,
+                      border: '1px solid',
+                      borderColor: codeSubTab === 'verify' ? '#3B82F6' : '#26262A',
+                      background: codeSubTab === 'verify' ? 'rgba(59,130,246,0.12)' : '#17171A',
+                      color: codeSubTab === 'verify' ? '#60A5FA' : '#A1A1AA',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ✅ Verify & Lint
+                  </button>
                 </div>
                 {codeSubTab === 'flow' ? (
                   <CodeFlowPanel
@@ -1802,8 +1831,13 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
                     verificationReport={verificationReport ?? null}
                     runVerification={runVerification ?? (async () => null)}
                   />
-                ) : (
+                ) : codeSubTab === 'review' ? (
                   <CodeReviewPanel />
+                ) : (
+                  <VerificationPanel
+                    verificationReport={verificationReport ?? null}
+                    runVerification={runVerification ?? (async () => null)}
+                  />
                 )}
               </div>
             </div>
@@ -1818,11 +1852,85 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
             </div>
           )}
 
+          {/* MODE: TOOLS (Sandbox Tools Panel) */}
+          {mode === 'tools' && (
+            <div style={{ flex: 1, overflowY: 'auto', padding: 20 }}>
+              <div style={{ maxWidth: 760, margin: '0 auto', height: '100%' }}>
+                <ToolsPanel
+                  toolsList={toolsList ?? []}
+                  fetchTools={fetchTools ?? (async () => {})}
+                  executeTool={
+                    executeTool ??
+                    (async (toolName: string) => ({
+                      tool_name: toolName,
+                      security_level: 0,
+                      success: false,
+                      latency_ms: 0,
+                    }))
+                  }
+                  lastToolResult={lastToolResult ?? null}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* MODE: BROWSER (Web Agent Panel) */}
+          {mode === 'browser' && (
+            <div style={{ flex: 1, overflowY: 'auto', padding: 20 }}>
+              <div style={{ maxWidth: 760, margin: '0 auto', height: '100%' }}>
+                <BrowserPanel
+                  browserStatus={browserStatus ?? null}
+                  fetchBrowserStatus={fetchBrowserStatus ?? (async () => ({}))}
+                  navigateBrowser={navigateBrowser ?? (async () => ({}))}
+                  executeBrowserAction={executeBrowserAction ?? (async () => ({}))}
+                />
+              </div>
+            </div>
+          )}
+
           {/* MODE: SYSTEM (Diagnostics, Screen, Memory) */}
           {mode === 'system' && (
             <div style={{ flex: 1, overflowY: 'auto', padding: 20 }}>
               <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div style={{ fontSize: 16, fontWeight: 600, color: '#F4F4F5' }}>System Intelligence & Memory</div>
+                {/* Companion UI Switcher */}
+                <div
+                  style={{
+                    background: '#17171A',
+                    border: '1px solid #26262A',
+                    borderRadius: 12,
+                    padding: 16,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#F4F4F5' }}>
+                      🤖 Desktop Companion UI ({currentPet === 'juno' ? 'Juno Core Orb' : 'SpongeBob'})
+                    </div>
+                    <div style={{ fontSize: 11, color: '#A1A1AA', marginTop: 2 }}>
+                      Switch floating companion avatar inside the radial Skill Wheel
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setPet(currentPet === 'juno' ? 'spongebob' : 'juno')}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: 8,
+                      background: '#26262A',
+                      color: '#F4F4F5',
+                      border: '1px solid #3A3A42',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    Switch to {currentPet === 'juno' ? 'SpongeBob' : 'Juno'}
+                  </button>
+                </div>
                 {/* Encrypted API Credentials Card */}
                 <div
                   style={{
